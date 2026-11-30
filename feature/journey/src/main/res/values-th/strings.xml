@@ -63,7 +63,11 @@
     <string name="courses">เส้นทาง</string>
     <string name="courses_hint">เลือกเส้นทางที่ล็อกอยู่เพื่อชมวิวตัวอย่างได้</string>
     <string name="course_recommendation_title">เที่ยวหน้าไป %1$s กันไหม</string>
-    <string name="course_recommendation_preview">ดูตัวอย่างเส้นทาง</string>
+    <string name="course_preview_start">ดูตัวอย่าง 30 วินาที</string>
+    <string name="course_preview_exit">จบการดูตัวอย่าง</string>
+    <string name="course_preview_remaining">เหลือ %1$d วินาที</string>
+    <string name="course_preview_finished">เดินทางต่อในเส้นทางนี้</string>
+    <string name="course_preview_choose">เลือกเส้นทางนี้</string>
     <string name="free">ฟรี</string>
     <string name="unlocked">ปลดล็อกแล้ว</string>
     <string name="locked">ล็อกอยู่</string>
@@ -97,6 +101,7 @@
     <string name="play_store">ให้คะแนนใน Google Play</string>
     <string name="licenses">สัญญาอนุญาตโอเพนซอร์ส</string>
     <string name="privacy">นโยบายความเป็นส่วนตัว</string>
+    <string name="terms_of_service">ข้อกำหนดการให้บริการ</string>
     <string name="journal">บันทึกการเดินทาง</string>
     <plurals name="completed">
         <item quantity="other">เดินทางครบ %d ครั้ง</item>

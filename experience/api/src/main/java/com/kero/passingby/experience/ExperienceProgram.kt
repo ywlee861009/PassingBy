@@ -80,6 +80,8 @@ interface ExperienceProgram : JourneyProgram, AutoCloseable {
     fun nextStop(seconds: Double): Int
     fun arrivalAt(station: Int): Double
     fun secondsAtPosition(position: Double): Double
+    /** Route seconds at which to start an independently rendered scenic preview. */
+    fun previewStartSeconds(durationSeconds: Double): Double = 0.0
     fun setVisible(visible: Boolean, sound: Boolean)
     fun setSoundLevel(level: Int)
     fun chime()

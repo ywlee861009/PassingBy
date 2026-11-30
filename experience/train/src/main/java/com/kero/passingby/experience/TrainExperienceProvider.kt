@@ -161,6 +161,14 @@ internal class TrainProgram(private val store: JourneyStore) : ExperienceProgram
         return (if (stopped >= 0) stopped + 1 else plan.segmentAt(seconds) + 1).coerceIn(1, plan.segments)
     }
     override fun arrivalAt(station: Int) = plan.arrivalAt(station.coerceIn(1, plan.segments))
+    override fun previewStartSeconds(durationSeconds: Double): Double {
+        val center = secondsAtPosition(course.previewPosition ?: .5)
+        val segment = plan.segmentAt(center)
+        val departure = plan.departureAt(segment)
+        val lastStart = (plan.arrivalAt(segment + 1) - durationSeconds).coerceAtLeast(departure)
+        return (center - durationSeconds / 2).coerceIn(departure, lastStart)
+    }
+
     override fun secondsAtPosition(position: Double): Double {
         val p = position.coerceIn(0.0, plan.segments.toDouble())
         val target = (if (direction < 0) plan.segments - p else p) * plan.segDist

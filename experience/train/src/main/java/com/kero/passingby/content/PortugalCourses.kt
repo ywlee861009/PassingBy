@@ -65,6 +65,7 @@ object PortugalCourses {
             R.drawable.portugal_purchase_preview,
             R.string.portugal_purchase_preview_caption,
         ),
+        previewPosition = 2.47, // Douro River and terraced vineyards
         features = listOf(
             // 리스본을 떠나며 테주강 하구.
             Feature(Feature.Kind.RIVER, 0, .05f, .22f),

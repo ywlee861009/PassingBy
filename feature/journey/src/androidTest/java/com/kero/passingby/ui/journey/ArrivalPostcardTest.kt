@@ -8,16 +8,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.kero.passingby.experience.ExperienceRegistry
 import com.kero.passingby.experience.TrainExperienceProvider
 import com.kero.passingby.experience.train.R as TrainR
 import com.kero.passingby.feature.journey.R
+import com.kero.passingby.journey.SessionPhase
 import com.kero.passingby.journey.SessionRuntime
 import com.kero.passingby.journey.SessionScheduler
 import com.kero.passingby.session.TripStore
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** Hosts the production screen and train provider inside the library's isolated test APK. */
 class PostcardTestActivity : ComponentActivity() {
@@ -28,12 +35,14 @@ class PostcardTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         getSharedPreferences("trip", MODE_PRIVATE).edit().clear().commit()
-        val course = "usa-grand-canyon"
+        val previewArrival = intent.getBooleanExtra("previewArrival", false)
+        val course = if (previewArrival) "korea" else "usa-grand-canyon"
         val store = TripStore(this).apply {
             courseId = course
-            unlocked = setOf(course)
+            if (!previewArrival) unlocked = setOf(course)
             overlayAlways = true
             hintShown = true
+            soundOn = false
         }
         val registry = ExperienceRegistry(listOf(TrainExperienceProvider()))
         // The test advances both trips explicitly through the runtime.
@@ -42,7 +51,8 @@ class PostcardTestActivity : ComponentActivity() {
         val factory = JourneyViewModel.Factory(application, JourneyOptions(false), store, { session }, registry)
         journey = ViewModelProvider(this, factory)[JourneyViewModel::class.java]
         journey.seekFraction(1f)
-        setContent { JourneyScreen(journey) }
+        journey.setVisible(true)
+        setContent { JourneyScreen(journey, purchaseScreenVisible = previewArrival) }
     }
 
     override fun onDestroy() {
@@ -56,9 +66,7 @@ class ArrivalPostcardTest {
     private lateinit var host: PostcardTestActivity
 
     @Test fun opensAndDismissesTheCanyonPostcardOnlyAtTheCanyonTerminus() {
-        val intent = Intent(inst.context, PostcardTestActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        host = inst.startActivitySync(intent) as PostcardTestActivity
+        host = launchHost()
         try {
             val postcardLink = host.getString(R.string.view_arrival_postcard)
             val caption = host.getString(TrainR.string.grand_canyon_purchase_preview_caption)
@@ -79,6 +87,77 @@ class ArrivalPostcardTest {
             assertNull(visible(postcardLink))
         } finally {
             inst.runOnMainSync { host.finish() }
+        }
+    }
+
+    @Test fun firstArrivalPreviewPlaysIndependentlyAndOffersTheRouteAfterThirtySeconds() {
+        host = launchHost(previewArrival = true)
+        try {
+            val startPreview = host.getString(R.string.course_preview_start)
+            val exitPreview = host.getString(R.string.course_preview_exit)
+            click(awaitVisible(startPreview))
+            click(awaitVisible(exitPreview))
+            inst.runOnMainSync {
+                assertNull(host.journey.activeCoursePreview)
+                assertNull(host.journey.previewPurchaseCourse)
+            }
+
+            click(awaitVisible(startPreview))
+            awaitVisible(exitPreview)
+            inst.runOnMainSync {
+                val vm = host.journey
+                val arrival = vm.lifetime
+                val visited = vm.visited
+                val unlocked = vm.unlocked
+                val preview = requireNotNull(vm.activeCoursePreview)
+                vm.onFrame(0L, 60f)
+                val distance = preview.program.scene.distanceU
+                vm.onFrame(2_000_000_000L, 60f)
+                assertTrue(preview.program.scene.distanceU > distance)
+
+                val remaining = preview.remainingSeconds
+                vm.onPause()
+                vm.onFrame(60_000_000_000L, 60f)
+                vm.onResume()
+                vm.onFrame(60_000_000_000L, 60f)
+                assertEquals(remaining, preview.remainingSeconds)
+
+                vm.onFrame((remaining - 1) * 1_000_000_000L, 60f)
+                assertEquals(1, preview.remainingSeconds)
+                vm.onFrame(1_000_000_000L, 60f)
+                assertNull(vm.activeCoursePreview)
+                assertEquals(preview.program.course.id, vm.previewPurchaseCourse?.id)
+                assertEquals(SessionPhase.ARRIVED, vm.phase)
+                assertEquals("korea", vm.course.id)
+                assertEquals(arrival, vm.lifetime)
+                assertEquals(visited, vm.visited)
+                assertEquals(unlocked, vm.unlocked)
+            }
+
+            awaitVisible(host.getString(R.string.course_preview_finished))
+            click(awaitVisible(host.getString(R.string.close)))
+            awaitVisible(startPreview)
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
+
+    private fun launchHost(previewArrival: Boolean = false): PostcardTestActivity {
+        val intent = Intent(inst.context, PostcardTestActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra("previewArrival", previewArrival)
+        val resumed = ArrayBlockingQueue<PostcardTestActivity>(1)
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        val listener = ActivityLifecycleCallback { activity, stage ->
+            if (activity is PostcardTestActivity && stage == Stage.RESUMED) resumed.offer(activity)
+        }
+        // The train renderer keeps requesting frames, so waiting for a fully idle UI can time out.
+        inst.runOnMainSync { monitor.addLifecycleCallback(listener) }
+        try {
+            inst.context.startActivity(intent)
+            return checkNotNull(resumed.poll(15, TimeUnit.SECONDS)) { "Journey screen did not resume" }
+        } finally {
+            inst.runOnMainSync { monitor.removeLifecycleCallback(listener) }
         }
     }
 

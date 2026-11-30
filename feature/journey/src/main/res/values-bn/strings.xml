@@ -65,7 +65,11 @@
     <string name="courses">রুট</string>
     <string name="courses_hint">লক করা রুট বেছেও জানালার বাইরের দৃশ্য আগে থেকে দেখে নিতে পারবেন।</string>
     <string name="course_recommendation_title">পরের যাত্রায় %1$s কেমন হয়?</string>
-    <string name="course_recommendation_preview">রুটের প্রিভিউ দেখুন</string>
+    <string name="course_preview_start">৩০ সেকেন্ডের প্রিভিউ</string>
+    <string name="course_preview_exit">প্রিভিউ শেষ করুন</string>
+    <string name="course_preview_remaining">আর %1$d সেকেন্ড</string>
+    <string name="course_preview_finished">এই যাত্রা চালিয়ে যান</string>
+    <string name="course_preview_choose">এই রুট বেছে নিন</string>
     <string name="free">বিনামূল্যে</string>
     <string name="unlocked">খোলা আছে</string>
     <string name="locked">লক করা</string>
@@ -99,6 +103,7 @@
     <string name="play_store">Google Play-এ রেটিং দিন</string>
     <string name="licenses">ওপেন সোর্স লাইসেন্স</string>
     <string name="privacy">গোপনীয়তা নীতি</string>
+    <string name="terms_of_service">ব্যবহারের শর্তাবলি</string>
     <string name="journal">ভ্রমণ ডায়েরি</string>
     <plurals name="completed">
         <item quantity="one">%d বার শেষ করেছেন</item>

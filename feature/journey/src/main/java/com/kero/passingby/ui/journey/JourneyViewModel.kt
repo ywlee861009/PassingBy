@@ -143,6 +143,11 @@ class JourneyViewModel(
     private var checkoutPriceCheck by mutableStateOf<Pair<String, CheckoutPriceCheckStatus>?>(null)
     private var visibleOfferProduct: String? = null
     private var visibleOfferPriceLogged = false
+    internal var activeCoursePreview by mutableStateOf<CoursePreview?>(null)
+        private set
+    internal var previewPurchaseCourse by mutableStateOf<Course?>(null)
+        private set
+    private var previewPaused = false
     var restoringPurchases by mutableStateOf(false)
         private set
     private val billing = Billing(
@@ -242,6 +247,13 @@ class JourneyViewModel(
     /** Rendering samples the current clock; it never advances sessions, writes storage or sends alerts. */
     fun onFrame(intervalNanos: Long, refreshHz: Float) {
         val dt = (intervalNanos / 1e9).toFloat().coerceAtMost(.05f)
+        activeCoursePreview?.let { preview ->
+            if (visible && !previewPaused && preview.advance(intervalNanos, dt)) {
+                previewPurchaseCourse = preview.program.course
+                endCoursePreview(completed = true)
+            }
+            return
+        }
         experience.frame(session.elapsedSeconds, session.rate, phase, dt)
         updateSurfaces()
         if (stats.record(intervalNanos, renderer.lastDrawNanos, refreshHz) && showHud) hud = hudText(refreshHz, session.elapsedSeconds)
@@ -325,12 +337,25 @@ class JourneyViewModel(
     }
 
     /** 앱 밖에서 완료된 대기 구매도 복귀할 때 확인한다. 초기 연결 조회와 겹치면 합쳐진다. */
-    fun onResume() = billing.onResume()
-    fun onPause() = billing.onPause()
+    fun onResume() {
+        billing.onResume()
+        previewPaused = false
+        if (activeCoursePreview != null) applySound()
+    }
+
+    fun onPause() {
+        billing.onPause()
+        previewPaused = true
+        activeCoursePreview?.let { preview ->
+            preview.resetFrameInterval()
+            applySound()
+        }
+    }
 
     /** 앱 화면이 보이거나 가려질 때 MainActivity가 알린다. */
     fun setVisible(v: Boolean) {
         visible = v
+        if (!v) activeCoursePreview?.resetFrameInterval()
         applySound()
     }
 
@@ -348,7 +373,11 @@ class JourneyViewModel(
         reportSettings()
     }
 
-    private fun applySound() = experience.setVisible(visible, soundOn)
+    private fun applySound() {
+        val preview = activeCoursePreview
+        experience.setVisible(visible && preview == null, soundOn)
+        preview?.program?.setVisible(visible && !previewPaused, soundOn)
+    }
 
     fun setLedge(v: Boolean) {
         ledgeInfo = v
@@ -407,13 +436,46 @@ class JourneyViewModel(
 
     fun getOff() = session.getOff()
 
-    fun getOffAndRecommend(): Course? {
+    internal fun recommendCourseAfterArrival(): Course? {
         if (phase != SessionPhase.ARRIVED) return null
-        getOff()
-        if (phase != SessionPhase.DOCKED) return null
-
         val candidate = courses.filter { it.purchasePreview != null && !owns(it) }.randomOrNull() ?: return null
         return candidate.takeIf { store.tryRecordCourseRecommendation() }
+    }
+
+    internal fun startCoursePreview(candidate: Course) {
+        if (phase != SessionPhase.ARRIVED || owns(candidate) || activeCoursePreview != null) return
+        val program = registry.create(candidate.id, store).apply {
+            selectCourse(candidate.id, 25)
+            selectTime(fixedTime ?: TimeOfDay.DAY)
+            scene.snapTimeOfDay()
+            selectMode(mode)
+            setWindowFrame(windowFrame)
+            setSoundLevel(soundLevel)
+        }
+        activeCoursePreview = CoursePreview(program)
+        applySound()
+        Telemetry.event("course_recommendation_preview", "course" to candidate.id)
+        val productId = candidate.productId
+        if (productId != null && priceOf(candidate) == null) billing.checkPrice(productId)
+    }
+
+    internal fun endCoursePreview(completed: Boolean = false) {
+        val preview = activeCoursePreview ?: return
+        activeCoursePreview = null
+        preview.close()
+        if (!completed) cancelPreviewPriceCheck(preview.program.course)
+        applySound()
+        Telemetry.event(if (completed) "course_preview_completed" else "course_preview_dismissed",
+            "course" to preview.program.course.id)
+    }
+
+    internal fun dismissPreviewPurchase() {
+        previewPurchaseCourse?.let(::cancelPreviewPriceCheck)
+        previewPurchaseCourse = null
+    }
+
+    private fun cancelPreviewPriceCheck(course: Course) {
+        if (checkoutPriceStatus(course) == CheckoutPriceCheckStatus.CHECKING) billing.cancelCheckoutPriceCheck()
     }
 
     /** 알림 권한을 이미 한 번 물었는지. 거절해도 매번 묻지 않는다. */
@@ -619,6 +681,7 @@ class JourneyViewModel(
 
     override fun onCleared() {
         unsubscribe()
+        activeCoursePreview?.close()
         experience.releasePresentation()
         billing.end()
     }

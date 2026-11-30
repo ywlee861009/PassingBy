@@ -63,7 +63,11 @@
     <string name="courses">코스</string>
     <string name="courses_hint">잠긴 코스도 골라서 창밖을 미리 볼 수 있어요.</string>
     <string name="course_recommendation_title">다음엔 %1$s 여행 어때요?</string>
-    <string name="course_recommendation_preview">코스 미리보기</string>
+    <string name="course_preview_start">30초 미리보기</string>
+    <string name="course_preview_exit">미리보기 끝내기</string>
+    <string name="course_preview_remaining">%1$d초 남음</string>
+    <string name="course_preview_finished">이 여정을 이어가 볼까요?</string>
+    <string name="course_preview_choose">이 코스 선택</string>
     <string name="free">무료</string>
     <string name="unlocked">열림</string>
     <string name="locked">잠김</string>
@@ -97,6 +101,7 @@
     <string name="play_store">Google Play에서 평가하기</string>
     <string name="licenses">오픈소스 라이선스</string>
     <string name="privacy">개인정보 처리방침</string>
+    <string name="terms_of_service">이용약관</string>
     <string name="journal">여행 수첩</string>
     <plurals name="completed">
         <item quantity="other">완주 %d회</item>

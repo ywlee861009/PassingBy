@@ -133,32 +133,37 @@ fun TicketCard(
                 style = PbType.body.copy(color = Pb.InkSoft),
             )
         } else {
-            val checking = priceStatus == CheckoutPriceCheckStatus.CHECKING
-            val buttonLabel = when {
-                checking -> stringResource(R.string.purchase_price_checking)
-                price != null -> stringResource(R.string.unlock_course_price, price)
-                priceStatus == CheckoutPriceCheckStatus.RETRY_NEEDED ||
-                    priceStatus == CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> stringResource(R.string.purchase_price_retry)
-                else -> stringResource(R.string.purchase_price_check)
-            }
-            val note = if (price != null) R.string.unlock_once else when (priceStatus) {
-                CheckoutPriceCheckStatus.RETRY_NEEDED -> R.string.purchase_price_failed
-                CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> R.string.purchase_play_unavailable
-                else -> R.string.unlock_once
-            }
-            PrimaryButton(
-                buttonLabel,
-                onBuy,
-                Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                enabled = !checking,
-            )
-            BasicText(
-                stringResource(note),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = PbType.body.copy(color = Pb.InkSoft),
-            )
+            CoursePurchaseAction(price, priceStatus, onBuy)
         }
     }
+}
+
+@Composable
+internal fun CoursePurchaseAction(price: String?, priceStatus: CheckoutPriceCheckStatus?, onBuy: () -> Unit) {
+    val checking = priceStatus == CheckoutPriceCheckStatus.CHECKING
+    val buttonLabel = when {
+        checking -> stringResource(R.string.purchase_price_checking)
+        price != null -> stringResource(R.string.unlock_course_price, price)
+        priceStatus == CheckoutPriceCheckStatus.RETRY_NEEDED ||
+            priceStatus == CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> stringResource(R.string.purchase_price_retry)
+        else -> stringResource(R.string.purchase_price_check)
+    }
+    val note = if (price != null) R.string.unlock_once else when (priceStatus) {
+        CheckoutPriceCheckStatus.RETRY_NEEDED -> R.string.purchase_price_failed
+        CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> R.string.purchase_play_unavailable
+        else -> R.string.unlock_once
+    }
+    PrimaryButton(
+        buttonLabel,
+        onBuy,
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        enabled = !checking,
+    )
+    BasicText(
+        stringResource(note),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = PbType.body.copy(color = Pb.InkSoft),
+    )
 }
 
 @Composable
@@ -221,8 +226,10 @@ fun ArrivalCard(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
     onViewPostcard: (() -> Unit)? = null,
+    previewRegion: String? = null,
+    onPreviewCourse: (() -> Unit)? = null,
 ) {
-    Sheet(paper, modifier) {
+    Sheet(paper, modifier, scrollable = true) {
         BasicText(stringResource(R.string.arrived_at, terminus), style = PbType.voice.copy(color = Pb.Ink))
         BasicText(
             listOfNotNull(stringResource(R.string.trip_minutes, tripMinutes), todayLine(today)).joinToString(" · "),
@@ -235,6 +242,16 @@ fun ArrivalCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (onViewPostcard != null) SmallLink(stringResource(R.string.view_arrival_postcard), onViewPostcard)
             SmallLink(stringResource(R.string.share_app), onShare)
+        }
+        if (previewRegion != null && onPreviewCourse != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    stringResource(R.string.course_recommendation_title, previewRegion),
+                    modifier = Modifier.weight(1f),
+                    style = PbType.body.copy(color = Pb.InkSoft),
+                )
+                SmallLink(stringResource(R.string.course_preview_start), onPreviewCourse)
+            }
         }
     }
 }
@@ -267,11 +284,13 @@ fun RestCard(
 }
 
 @Composable
-private fun Sheet(paper: Color, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Sheet(paper: Color, modifier: Modifier, scrollable: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
             .background(paper)
+            .then(scroll)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,

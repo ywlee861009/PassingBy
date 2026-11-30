@@ -48,6 +48,8 @@ class Course(
     val features: List<Feature> = emptyList(),
     val landmarks: List<LandmarkSpot> = emptyList(),
     override val purchasePreview: CoursePurchasePreview? = null,
+    /** Center of the moving purchase preview, in route segments from the first station. */
+    internal val previewPosition: Double? = null,
 ) : JourneyCourse {
     override val free: Boolean get() = productId == null
 
@@ -97,6 +99,11 @@ class Course(
                 check(c.guide.stops.map { it.name } == c.stations.map { it.name }) { "${c.id}: 위치 안내와 코스 정차역이 다름" }
                 check(c.landmarks.all { it.pos in 0.0..segs.toDouble() }) { "${c.id}: 랜드마크 위치가 노선 밖" }
                 check(c.features.all { it.seg in 0 until segs }) { "${c.id}: 구역 구간 번호가 범위 밖" }
+                c.previewPosition?.let { position ->
+                    check(position > 0 && position < segs && position % 1.0 != 0.0) {
+                        "${c.id}: 미리보기 중심이 역 사이에 있어야 함"
+                    }
+                }
             }
         }
     }

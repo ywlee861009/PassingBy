@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.kero.passingby.billing.CheckoutPriceCheckStatus
 import com.kero.passingby.experience.JourneyCourse as Course
 import com.kero.passingby.locale.AppLanguage
 import com.kero.passingby.experience.TimeOfDay
@@ -232,20 +233,26 @@ private fun BoxScope.SheetBody(
 }
 
 @Composable
-internal fun CourseRecommendationSheetContent(
+internal fun CoursePreviewPurchaseSheetContent(
     course: Course,
-    compact: Boolean,
-    onPreview: () -> Unit,
+    owned: Boolean,
+    price: String?,
+    priceStatus: CheckoutPriceCheckStatus?,
+    onBuy: () -> Unit,
+    onChoose: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val preview = course.purchasePreview ?: return
     BasicText(
-        stringResource(R.string.course_recommendation_title, stringResource(course.region)),
+        stringResource(R.string.course_preview_finished),
         modifier = Modifier.semantics { heading() },
         style = PbType.title.copy(color = Pb.Ink),
     )
-    PurchasePreview(preview, compact)
-    PrimaryButton(stringResource(R.string.course_recommendation_preview), onPreview, Modifier.fillMaxWidth())
+    BasicText(course.title(LocalResources.current, 1), style = PbType.body.copy(color = Pb.InkSoft))
+    if (owned) {
+        PrimaryButton(stringResource(R.string.course_preview_choose), onChoose, Modifier.fillMaxWidth())
+    } else {
+        CoursePurchaseAction(price, priceStatus, onBuy)
+    }
     QuietButton(stringResource(R.string.close), onDismiss, Modifier.fillMaxWidth())
 }
 
@@ -332,6 +339,7 @@ fun SettingsSheetContent(
     onPlayStore: () -> Unit,
     onLicenses: () -> Unit,
     onPrivacy: () -> Unit,
+    onTerms: () -> Unit,
     supportsSeasons: Boolean = true,
     supportsTimeOfDay: Boolean = true,
     modeMenu: Boolean = false,
@@ -431,6 +439,7 @@ fun SettingsSheetContent(
     QuietButton(stringResource(R.string.play_store), onPlayStore, Modifier.fillMaxWidth())
     QuietButton(stringResource(R.string.licenses), onLicenses, Modifier.fillMaxWidth())
     QuietButton(stringResource(R.string.privacy), onPrivacy, Modifier.fillMaxWidth())
+    QuietButton(stringResource(R.string.terms_of_service), onTerms, Modifier.fillMaxWidth())
     // 개발용 줄은 출시 빌드에 나오지 않으므로 번역하지 않는다.
     if (developerTools) {
         Toggle("개발용: 모든 코스 열기", "결제 상품 등록 전 확인용. 출시 빌드에는 나오지 않아요.", devUnlock) { onDevUnlock() }

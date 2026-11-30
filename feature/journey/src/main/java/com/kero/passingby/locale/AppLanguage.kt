@@ -28,6 +28,14 @@ enum class AppLanguage(val tag: String?, val nativeName: String?) {
     VIETNAMESE("vi", "Tiếng Việt"),
     THAI("th", "ไทย");
 
+    /** Use the app language even when the browser has a different preferred language. */
+    internal fun documentTag(locales: LocaleList): String = tag
+        ?: (0 until locales.size()).firstNotNullOfOrNull { index ->
+            val code = locales[index]?.toLanguageTag()?.substringBefore('-')
+            entries.firstOrNull { it.tag != null && it.tag == code }?.tag
+        }
+        ?: "en"
+
     companion object {
         private const val PREFS = "language"
         private const val KEY = "tag"

@@ -29,6 +29,7 @@ object IndiaCourses {
             R.drawable.darjeeling_purchase_preview,
             R.string.darjeeling_purchase_preview_caption,
         ),
+        previewPosition = 1.0 + 1.17 / 6.03, // Batasia Loop
         features = listOf(
             Feature(Feature.Kind.FIELD, 0, .07f, .34f, FieldStyle.TEA),
             Feature(Feature.Kind.FIELD, 0, .43f, .61f, FieldStyle.TEA),
@@ -51,6 +52,9 @@ object IndiaCourses {
             R.drawable.pamban_purchase_preview,
             R.string.pamban_purchase_preview_caption,
         ),
+        previewPosition = (RouteGuides.PAMBAN_BRIDGE_START_KM +
+            .70 * (RouteGuides.PAMBAN_BRIDGE_END_KM - RouteGuides.PAMBAN_BRIDGE_START_KM)) /
+            RouteGuides.PAMBAN_ROUTE_KM, // Lift span
         features = listOf(
             Feature(
                 Feature.Kind.PAMBAN_CROSSING, 0,

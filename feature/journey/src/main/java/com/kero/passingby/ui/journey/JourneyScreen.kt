@@ -200,11 +200,25 @@ fun JourneyScreen(
     var sheet by rememberSaveable { mutableStateOf(SheetKind.NONE) }
     var recommendedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     val recommendedCourse = recommendedCourseId?.let(vm::findCourse)?.takeIf {
-        phase == SessionPhase.DOCKED && it.purchasePreview != null && !vm.owns(it)
+        phase == SessionPhase.ARRIVED && !vm.owns(it)
     }
+    val previewPurchase = vm.previewPurchaseCourse
     val arrivalPostcard = if (phase == SessionPhase.ARRIVED) vm.course.arrivalPostcard(vm.direction) else null
-    LaunchedEffect(sheet, recommendedCourse, arrivalPostcard) {
-        if (sheet == SheetKind.RECOMMENDATION && recommendedCourse == null) sheet = SheetKind.NONE
+    val dismissSheet = {
+        if (sheet == SheetKind.RECOMMENDATION) vm.dismissPreviewPurchase()
+        sheet = SheetKind.NONE
+    }
+    LaunchedEffect(phase) {
+        if (phase != SessionPhase.ARRIVED) {
+            recommendedCourseId = null
+            vm.dismissPreviewPurchase()
+        }
+    }
+    LaunchedEffect(previewPurchase) {
+        if (previewPurchase != null && phase == SessionPhase.ARRIVED) sheet = SheetKind.RECOMMENDATION
+        else if (sheet == SheetKind.RECOMMENDATION) sheet = SheetKind.NONE
+    }
+    LaunchedEffect(sheet, arrivalPostcard) {
         if (sheet == SheetKind.POSTCARD && arrivalPostcard == null) sheet = SheetKind.NONE
     }
     var language by remember { mutableStateOf(AppLanguage.current(context)) }
@@ -248,7 +262,7 @@ fun JourneyScreen(
             interactions++
         }
     }
-    BackHandler(enabled = sheet != SheetKind.NONE) { sheet = SheetKind.NONE }
+    BackHandler(enabled = sheet != SheetKind.NONE, onBack = dismissSheet)
     LaunchedEffect(backArmed) {
         if (backArmed) {
             delay(BACK_ARM_MS)
@@ -262,6 +276,11 @@ fun JourneyScreen(
             cut.snapTo(1f)
             cut.animateTo(0f, tween(700))
         }
+    }
+
+    vm.activeCoursePreview?.let { preview ->
+        CoursePreviewScreen(preview, { frameTick }, onExit = { vm.endCoursePreview() })
+        return
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -355,18 +374,28 @@ fun JourneyScreen(
         }
         val cardVisibility = remember { MutableTransitionState(!moving) }
         cardVisibility.targetState = !moving
-        val paidOffer = vm.course.takeIf {
-            purchaseScreenVisible && phase == SessionPhase.DOCKED && cardVisibility.currentState &&
-                sheet == SheetKind.NONE && vm.telemetryOn && !vm.owns(it) && it.productId != null
+        val arrivalReady = phase == SessionPhase.ARRIVED && cardVisibility.currentState && cardVisibility.isIdle &&
+            sheet == SheetKind.NONE && previewPurchase == null
+        LaunchedEffect(arrivalReady, purchaseScreenVisible) {
+            if (arrivalReady && purchaseScreenVisible && recommendedCourseId == null) {
+                vm.recommendCourseAfterArrival()?.let { course ->
+                    recommendedCourseId = course.id
+                    Telemetry.event("course_recommendation_view", "course" to course.id)
+                }
+            }
         }
+        val paidOffer = when {
+            !purchaseScreenVisible || !vm.telemetryOn -> null
+            sheet == SheetKind.RECOMMENDATION -> previewPurchase
+            phase == SessionPhase.DOCKED && cardVisibility.currentState && sheet == SheetKind.NONE -> vm.course
+            else -> null
+        }?.takeIf { !vm.owns(it) && it.productId != null }
         val offerPriceShown = paidOffer != null && vm.priceOf(paidOffer) != null &&
             vm.checkoutPriceStatus(paidOffer) != CheckoutPriceCheckStatus.CHECKING
         LaunchedEffect(paidOffer?.productId, offerPriceShown) {
             vm.trackPaidOffer(paidOffer, offerPriceShown)
         }
-        if (phase == SessionPhase.ARRIVED && cardVisibility.currentState && cardVisibility.isIdle &&
-            sheet == SheetKind.NONE && onArrivalCardReady != null
-        ) {
+        if (arrivalReady && onArrivalCardReady != null) {
             LaunchedEffect(onArrivalCardReady) { onArrivalCardReady() }
         }
         AnimatedVisibility(
@@ -380,15 +409,11 @@ fun JourneyScreen(
             when (phase) {
                 SessionPhase.ARRIVED -> ArrivalCard(
                     terminus, vm.tripMinutes, vm.today, paper, vm::rest,
-                    onGetOff = {
-                        vm.getOffAndRecommend()?.let { course ->
-                            recommendedCourseId = course.id
-                            sheet = SheetKind.RECOMMENDATION
-                            Telemetry.event("course_recommendation_view", "course" to course.id)
-                        }
-                    },
+                    onGetOff = vm::getOff,
                     onShare = { shareApp(context, "arrival") },
                     onViewPostcard = if (arrivalPostcard != null) ({ sheet = SheetKind.POSTCARD }) else null,
+                    previewRegion = recommendedCourse?.let { stringResource(it.region) },
+                    onPreviewCourse = recommendedCourse?.let { course -> { vm.startCoursePreview(course) } },
                 )
                 SessionPhase.RESTING -> RestCard(
                     terminus, vm.course.title(res, -vm.direction), vm.minutes, vm.restLeftSec, paper, depart, vm::getOff,
@@ -574,7 +599,7 @@ fun JourneyScreen(
             hint && form != FormFactor.TABLETOP -> R.string.tap_for_menu
             else -> null
         }
-        if (message != null) Notice(stringResource(message), Modifier.align(Alignment.Center))
+        if (message != null && sheet != SheetKind.RECOMMENDATION) Notice(stringResource(message), Modifier.align(Alignment.Center))
 
         // ── 개발용 ──
         if (vm.options.developerTools && vm.showHud && vm.hud.isNotEmpty()) {
@@ -612,21 +637,29 @@ fun JourneyScreen(
             if (sheet != SheetKind.NONE) shown.value = sheet
             // 시트 종류가 바뀌면 스크롤 위치를 처음부터 다시 잡는다.
             key(shown.value) {
-            BottomSheet(Color(vm.paper), maxHeight * .88f, onDismiss = { sheet = SheetKind.NONE }) {
+            BottomSheet(Color(vm.paper), maxHeight * .88f, onDismiss = dismissSheet) {
                 when (shown.value) {
                     SheetKind.COURSES -> CourseSheetContent(vm.courses, vm.course, vm::owns, vm::priceOf) {
                         vm.selectCourse(it)
                         sheet = SheetKind.NONE
                     }
-                    SheetKind.RECOMMENDATION -> recommendedCourse?.let { course ->
-                        CourseRecommendationSheetContent(
-                            course, compactPurchasePreview,
-                            onPreview = {
-                                Telemetry.event("course_recommendation_preview", "course" to course.id)
-                                vm.selectCourse(course)
-                                sheet = SheetKind.NONE
+                    SheetKind.RECOMMENDATION -> previewPurchase?.let { course ->
+                        CoursePreviewPurchaseSheetContent(
+                            course, vm.owns(course), vm.priceOf(course), vm.checkoutPriceStatus(course),
+                            onBuy = {
+                                if (activity != null) {
+                                    onPurchaseInteraction()
+                                    vm.buy(activity, course)
+                                }
                             },
-                            onDismiss = { sheet = SheetKind.NONE },
+                            onChoose = {
+                                if (vm.owns(course)) {
+                                    vm.getOff()
+                                    vm.selectCourse(course)
+                                    dismissSheet()
+                                }
+                            },
+                            onDismiss = dismissSheet,
                         )
                     }
                     SheetKind.POSTCARD -> arrivalPostcard?.let { postcard ->
@@ -667,14 +700,17 @@ fun JourneyScreen(
                         onShare = { shareApp(context, "settings") },
                         onPlayStore = { openPlayStore(context, uriHandler) },
                         onLicenses = { sheet = SheetKind.LICENSES },
-                        // 브라우저가 없는 기기에서는 열 앱이 없어 예외가 난다. 그때는 아무 일도 하지 않는다.
-                        onPrivacy = { runCatching { uriHandler.openUri(PRIVACY_URL) } },
+                        onPrivacy = { openPolicy(uriHandler, "privacy", language.documentTag(res.configuration.locales)) },
+                        onTerms = { openPolicy(uriHandler, "terms", language.documentTag(res.configuration.locales)) },
                     )
                 }
             }
             }
         }
 
+        if (sheet == SheetKind.RECOMMENDATION && message != null) {
+            Notice(stringResource(message), Modifier.align(Alignment.Center))
+        }
         if (cut.value > 0f) {
             Box(
                 Modifier
@@ -757,7 +793,11 @@ private fun rememberTouchExploration(): Boolean {
 }
 
 /** policies 저장소에 게시한 처리방침. 주소를 바꾸면 Play Console에 등록한 주소도 함께 바꾼다. */
-private const val PRIVACY_URL = "https://ywlee861009.github.io/policies/passingby/privacy/"
+private const val POLICY_ROOT = "https://ywlee861009.github.io/policies/passingby/"
+
+private fun openPolicy(uriHandler: UriHandler, document: String, language: String) {
+    runCatching { uriHandler.openUri("$POLICY_ROOT$document/?lang=$language") }
+}
 
 /** Play 스토어 앱이 있으면 앱으로, 없으면 브라우저로 이 앱 페이지를 연다. 둘 다 없으면 아무 일도 하지 않는다. */
 private fun openPlayStore(context: Context, uriHandler: UriHandler) {

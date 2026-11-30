@@ -63,7 +63,11 @@
     <string name="courses">Các tuyến</string>
     <string name="courses_hint">Bạn có thể chọn tuyến chưa mở khóa để xem trước phong cảnh.</string>
     <string name="course_recommendation_title">Thử %1$s cho chuyến tiếp theo nhé?</string>
-    <string name="course_recommendation_preview">Xem trước tuyến</string>
+    <string name="course_preview_start">Xem trước trong 30 giây</string>
+    <string name="course_preview_exit">Kết thúc xem trước</string>
+    <string name="course_preview_remaining">Còn %1$d giây</string>
+    <string name="course_preview_finished">Tiếp tục chuyến đi này</string>
+    <string name="course_preview_choose">Chọn tuyến này</string>
     <string name="free">Miễn phí</string>
     <string name="unlocked">Đã mở khóa</string>
     <string name="locked">Chưa mở khóa</string>
@@ -97,6 +101,7 @@
     <string name="play_store">Đánh giá trên Google Play</string>
     <string name="licenses">Giấy phép mã nguồn mở</string>
     <string name="privacy">Chính sách quyền riêng tư</string>
+    <string name="terms_of_service">Điều khoản dịch vụ</string>
     <string name="journal">Nhật ký hành trình</string>
     <plurals name="completed">
         <item quantity="other">Đã hoàn thành %d lần</item>

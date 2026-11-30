@@ -63,7 +63,11 @@
     <string name="courses">コース</string>
     <string name="courses_hint">未解放のコースも選んで、車窓の風景をプレビューできます。</string>
     <string name="course_recommendation_title">次は%1$sの旅はいかがですか？</string>
-    <string name="course_recommendation_preview">コースを見る</string>
+    <string name="course_preview_start">30秒プレビュー</string>
+    <string name="course_preview_exit">プレビューを終了</string>
+    <string name="course_preview_remaining">残り%1$d秒</string>
+    <string name="course_preview_finished">この旅を続ける</string>
+    <string name="course_preview_choose">このコースを選ぶ</string>
     <string name="free">無料</string>
     <string name="unlocked">解放済み</string>
     <string name="locked">未解放</string>
@@ -97,6 +101,7 @@
     <string name="play_store">Google Playで評価する</string>
     <string name="licenses">オープンソースライセンス</string>
     <string name="privacy">プライバシーポリシー</string>
+    <string name="terms_of_service">利用規約</string>
     <string name="journal">旅の記録</string>
     <plurals name="completed">
         <item quantity="other">完走%d回</item>

@@ -65,7 +65,11 @@
     <string name="courses">Strecken</string>
     <string name="courses_hint">Auch gesperrte Strecken kannst du auswählen und dir in der Vorschau ansehen.</string>
     <string name="course_recommendation_title">Wie wäre es bei deiner nächsten Reise mit %1$s?</string>
-    <string name="course_recommendation_preview">Streckenvorschau</string>
+    <string name="course_preview_start">30-Sekunden-Vorschau</string>
+    <string name="course_preview_exit">Vorschau beenden</string>
+    <string name="course_preview_remaining">Noch %1$d Sek.</string>
+    <string name="course_preview_finished">Diese Reise fortsetzen</string>
+    <string name="course_preview_choose">Diese Strecke wählen</string>
     <string name="free">Kostenlos</string>
     <string name="unlocked">Freigeschaltet</string>
     <string name="locked">Gesperrt</string>
@@ -99,6 +103,7 @@
     <string name="play_store">Bei Google Play bewerten</string>
     <string name="licenses">Open-Source-Lizenzen</string>
     <string name="privacy">Datenschutzerklärung</string>
+    <string name="terms_of_service">Nutzungsbedingungen</string>
     <string name="journal">Reisetagebuch</string>
     <plurals name="completed">
         <item quantity="one">%d-mal abgeschlossen</item>

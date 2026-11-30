@@ -34,6 +34,7 @@ object UsaCourses {
             R.drawable.california_purchase_preview,
             R.string.california_purchase_preview_caption,
         ),
+        previewPosition = 2.255, // San Clemente Pier
         features = listOf(
             // Inland from Los Angeles through Orange County; the tracks meet the ocean at Dana Point.
             Feature(Feature.Kind.RIVER, 0, .04f, .11f),
@@ -71,6 +72,7 @@ object UsaCourses {
             R.string.grand_canyon_purchase_preview_caption,
             postcardStation = R.string.station_grand_canyon_depot,
         ),
+        previewPosition = .962, // Red cliffs at Bright Angel Fault
         features = listOf(
             Feature(Feature.Kind.PRAIRIE, 0, .15f, .70f),
             Feature(Feature.Kind.DRY_WASH, 0, 34.8f / 65f, 36f / 65f),
