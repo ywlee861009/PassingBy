@@ -169,6 +169,78 @@ class BillingFlowTest {
         }
     }
 
+    @Test fun selectedPriceDisplacesAStalledCatalogRequestAndIgnoresItsLateResult() = withFlow {
+        onMain { billing.connect() }
+        val background = play.nextProductRequest()
+        assertEquals(listOf(FIRST, SECOND), background.productIds)
+
+        onMain { billing.checkPrice(SECOND) }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(SECOND), productIds)
+            respond(OK, detail(SECOND, SECOND_PRICE, 1_500_000_000L))
+        }
+
+        val remaining = play.nextProductRequest()
+        assertEquals(listOf(FIRST), remaining.productIds)
+        background.respond(OK, detail(SECOND, FIRST_PRICE, 900_000_000L))
+        remaining.respond(OK, detail(FIRST, FIRST_PRICE, 900_000_000L))
+
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(mapOf(FIRST to FIRST_PRICE, SECOND to SECOND_PRICE), prices)
+            assertEquals(listOf(SECOND to CheckoutPriceCheckStatus.CHECKING, SECOND to CheckoutPriceCheckStatus.READY), priceChecks)
+            assertEquals(0, play.launches)
+        }
+    }
+
+    @Test fun waitingForPlayConnectionDoesNotSpendTheSelectedPriceTimeout() = withFlow {
+        val elapsed = CountDownLatch(1)
+        onMain {
+            play.deferConnection = true
+            billing.checkPrice(SECOND)
+            Handler(Looper.getMainLooper()).postDelayed({ elapsed.countDown() }, 12_100)
+        }
+
+        assertTrue(elapsed.await(15, TimeUnit.SECONDS))
+        onMain {
+            assertEquals(listOf(SECOND to CheckoutPriceCheckStatus.CHECKING), priceChecks)
+            assertTrue(play.productRequests.isEmpty())
+            play.completeConnection()
+        }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(SECOND), productIds)
+            respond(OK, detail(SECOND, SECOND_PRICE, 1_500_000_000L))
+        }
+
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(listOf(SECOND to CheckoutPriceCheckStatus.CHECKING, SECOND to CheckoutPriceCheckStatus.READY), priceChecks)
+            assertEquals(mapOf(SECOND to SECOND_PRICE), prices)
+            assertEquals(0, play.launches)
+        }
+    }
+
+    @Test fun restoredNetworkRefreshesThePendingPriceOnTheSameOffer() = withFlow {
+        onMain { billing.checkPrice(SECOND) }
+        val stalled = play.nextProductRequest()
+        onMain {
+            billing.checkPrice(SECOND)
+            assertTrue(play.productRequests.isEmpty())
+            billing.checkPrice(SECOND, networkRecovered = true)
+        }
+        val recovered = play.nextProductRequest()
+        assertEquals(listOf(SECOND), recovered.productIds)
+        stalled.respond(NETWORK_ERROR)
+        recovered.respond(OK, detail(SECOND, SECOND_PRICE, 1_500_000_000L))
+
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(listOf(SECOND to CheckoutPriceCheckStatus.CHECKING, SECOND to CheckoutPriceCheckStatus.READY), priceChecks)
+            assertEquals(SECOND_PRICE, prices[SECOND])
+            assertEquals(0, play.launches)
+        }
+    }
+
     @Test fun pausingClearsForegroundPriceFeedbackEvenIfThePriceArrives() = withFlow {
         onMain {
             assertEquals(PurchaseLaunch.CHECKING_PRICE, purchase(FIRST))
@@ -286,6 +358,8 @@ class BillingFlowTest {
         lateinit var purchasesUpdated: PurchasesUpdatedListener
         val productRequests = LinkedBlockingQueue<ProductRequest>()
         val acknowledged = mutableListOf<String>()
+        var deferConnection = false
+        private var pendingSetup: BillingClientStateListener? = null
         var nextLaunchCode = OK
         var launches = 0
             private set
@@ -293,12 +367,20 @@ class BillingFlowTest {
             private set
 
         override fun startConnection(listener: BillingClientStateListener) {
+            pendingSetup = listener
+            if (!deferConnection) completeConnection()
+        }
+
+        fun completeConnection() {
+            val listener = checkNotNull(pendingSetup)
+            pendingSetup = null
             isReady = true
             listener.onBillingSetupFinished(result(OK))
         }
 
         override fun endConnection() {
             isReady = false
+            pendingSetup = null
         }
 
         override fun queryPurchases(params: QueryPurchasesParams, listener: PurchasesResponseListener) {

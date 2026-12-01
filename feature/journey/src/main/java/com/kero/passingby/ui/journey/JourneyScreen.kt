@@ -8,9 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.PowerManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -385,15 +390,17 @@ fun JourneyScreen(
             }
         }
         val paidOffer = when {
-            !purchaseScreenVisible || !vm.telemetryOn -> null
+            !purchaseScreenVisible -> null
             sheet == SheetKind.RECOMMENDATION -> previewPurchase
             phase == SessionPhase.DOCKED && cardVisibility.currentState && sheet == SheetKind.NONE -> vm.course
             else -> null
         }?.takeIf { !vm.owns(it) && it.productId != null }
-        val offerPriceShown = paidOffer != null && vm.priceOf(paidOffer) != null &&
+        val offerPrice = paidOffer?.let(vm::priceOf)
+        RecoverOfferPrice(paidOffer?.productId?.takeIf { offerPrice == null }, vm)
+        val offerPriceShown = paidOffer != null && offerPrice != null &&
             vm.checkoutPriceStatus(paidOffer) != CheckoutPriceCheckStatus.CHECKING
-        LaunchedEffect(paidOffer?.productId, offerPriceShown) {
-            vm.trackPaidOffer(paidOffer, offerPriceShown)
+        LaunchedEffect(paidOffer?.productId, offerPriceShown, vm.telemetryOn) {
+            vm.trackPaidOffer(paidOffer.takeIf { vm.telemetryOn }, offerPriceShown)
         }
         if (arrivalReady && onArrivalCardReady != null) {
             LaunchedEffect(onArrivalCardReady) { onArrivalCardReady() }
@@ -757,6 +764,44 @@ private fun rememberFold(activity: Activity?): Fold {
 }
 
 private val NO_FOLD = Fold(null, null)
+
+/** Check the visible offer on entry and when its default connection recovers. */
+@Composable
+private fun RecoverOfferPrice(productId: String?, vm: JourneyViewModel) {
+    val context = LocalContext.current
+    val connectivity = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
+    DisposableEffect(connectivity, productId, vm) {
+        if (productId == null) return@DisposableEffect onDispose {}
+        vm.checkOfferPrice(productId)
+        if (connectivity == null) return@DisposableEffect onDispose {}
+
+        var disposed = false
+        var validatedNetwork = connectivity.activeNetwork?.takeIf { network ->
+            connectivity.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (disposed) return
+                if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    if (validatedNetwork == network) return
+                    validatedNetwork = network
+                    vm.checkOfferPrice(productId, networkRecovered = true)
+                } else if (validatedNetwork == network) {
+                    validatedNetwork = null
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (validatedNetwork == network) validatedNetwork = null
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose {
+            disposed = true
+            connectivity.unregisterNetworkCallback(callback)
+        }
+    }
+}
 
 /** 기기 절전 모드가 켜져 있으면 true. 켜고 끌 때 방송을 받아 갱신한다. */
 @Composable

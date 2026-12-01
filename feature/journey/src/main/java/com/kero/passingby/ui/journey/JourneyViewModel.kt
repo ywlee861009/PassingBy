@@ -4,6 +4,7 @@ import com.kero.passingby.feature.journey.R
 import android.app.Activity
 import android.app.Application
 import android.os.Debug
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -143,6 +144,7 @@ class JourneyViewModel(
     private var checkoutPriceCheck by mutableStateOf<Pair<String, CheckoutPriceCheckStatus>?>(null)
     private var visibleOfferProduct: String? = null
     private var visibleOfferPriceLogged = false
+    private var visibleOfferStartedAt = 0L
     internal var activeCoursePreview by mutableStateOf<CoursePreview?>(null)
         private set
     internal var previewPurchaseCourse by mutableStateOf<Course?>(null)
@@ -292,17 +294,24 @@ class JourneyViewModel(
     fun checkoutPriceStatus(c: Course): CheckoutPriceCheckStatus? =
         checkoutPriceCheck?.takeIf { it.first == c.productId }?.second
 
+    internal fun checkOfferPrice(productId: String, networkRecovered: Boolean = false) =
+        billing.checkPrice(productId, networkRecovered)
+
     /** 실제 구매 승차권을 본 방문마다 노출과 가격 표시를 한 번씩 기록한다. */
     fun trackPaidOffer(c: Course?, priceShown: Boolean) {
         val productId = c?.productId
         if (visibleOfferProduct != productId) {
             visibleOfferProduct = productId
             visibleOfferPriceLogged = false
+            visibleOfferStartedAt = SystemClock.elapsedRealtime()
             if (productId != null) Telemetry.event("billing_offer_view", "product" to productId)
         }
         if (productId != null && priceShown && !visibleOfferPriceLogged) {
             visibleOfferPriceLogged = true
             Telemetry.event("billing_price_shown", "product" to productId)
+            if (SystemClock.elapsedRealtime() - visibleOfferStartedAt <= 5_000L) {
+                Telemetry.event("billing_price_shown_in_5s", "product" to productId)
+            }
         }
     }
 

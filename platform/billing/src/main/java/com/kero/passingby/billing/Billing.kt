@@ -68,9 +68,7 @@ class Billing internal constructor(
     }
     private var checkoutPriceProduct: String? = null
     private var checkoutPriceRetries = 0
-    private val checkoutPriceDeadline = Runnable {
-        finishCheckoutPriceCheck(CheckoutPriceCheckStatus.RETRY_NEEDED, "timeout")
-    }
+    private var checkoutPriceDeadline: Runnable? = null
     private var productsUnavailable = false
     private var lastCatalogFailure: CatalogFailure? = null
     private var productRequest = 0L
@@ -134,7 +132,10 @@ class Billing internal constructor(
                 lastCatalogFailure = CatalogFailure("connection_timeout")
             }
             finish(id, false)
-            if (connecting) scheduleProductRetry(productAttempt)
+            if (connecting) {
+                finishCheckoutPriceCheckFailure()
+                scheduleProductRetry(productAttempt)
+            }
         }.also { main.postDelayed(it, 15_000L) }
         if (request.connect) startConnection(id, productAttempt) else queryPurchases(id, productAttempt)
     }
@@ -186,9 +187,9 @@ class Billing internal constructor(
         refresh.finish(id, success, hasPurchases, hasPending)?.let(onRestore)
     }
 
-    fun checkPrice(productId: String) {
+    fun checkPrice(productId: String, networkRecovered: Boolean = false) {
         if (closed || productId !in known || productId in details) return
-        startCheckoutPriceCheck(productId)
+        startCheckoutPriceCheck(productId, networkRecovered)
     }
 
     fun purchase(activity: Activity, productId: String): PurchaseLaunch {
@@ -289,20 +290,25 @@ class Billing internal constructor(
         else refreshPurchases(manual = false, productAttempt = attempt)
     }
 
-    private fun startCheckoutPriceCheck(productId: String): PurchaseLaunch {
-        if (checkoutPriceProduct == productId) return PurchaseLaunch.CHECKING_PRICE
-        cancelCheckoutPriceCheck()
-        checkoutPriceProduct = productId
+    private fun startCheckoutPriceCheck(productId: String, networkRecovered: Boolean = false): PurchaseLaunch {
+        val alreadyChecking = checkoutPriceProduct == productId
+        if (alreadyChecking) {
+            if (!networkRecovered) return PurchaseLaunch.CHECKING_PRICE
+            clearCheckoutPriceDeadline()
+        } else {
+            cancelCheckoutPriceCheck()
+            checkoutPriceProduct = productId
+        }
         checkoutPriceRetries = 0
         val launch = if (productsUnavailable) {
             finishCheckoutPriceCheck(CheckoutPriceCheckStatus.PLAY_UNAVAILABLE)
             PurchaseLaunch.PLAY_UNAVAILABLE
         } else {
-            main.postDelayed(checkoutPriceDeadline, 12_000L)
-            onCheckoutPriceCheck(productId, CheckoutPriceCheckStatus.CHECKING)
+            // Play does not cancel the SDK request. Ignore that callback and give this product its own request.
+            finishProductQuery(productRequest)
+            if (!alreadyChecking) onCheckoutPriceCheck(productId, CheckoutPriceCheckStatus.CHECKING)
             PurchaseLaunch.CHECKING_PRICE
         }
-        // A user asking for a price takes priority over the next scheduled background retry.
         productRetry?.let(main::removeCallbacks)
         productRetry = null
         requestProducts()
@@ -318,12 +324,17 @@ class Billing internal constructor(
     private fun finishCheckoutPriceCheck(status: CheckoutPriceCheckStatus, reason: String? = null) {
         val productId = checkoutPriceProduct ?: return
         checkoutPriceProduct = null
-        main.removeCallbacks(checkoutPriceDeadline)
+        clearCheckoutPriceDeadline()
         Telemetry.event(
             "billing_checkout_price_check", "product" to productId, "outcome" to status.name.lowercase(),
             *catalogDiagnostics(productId, reason ?: if (status == CheckoutPriceCheckStatus.READY) "available" else catalogReason(productId)),
         )
         onCheckoutPriceCheck(productId, status)
+    }
+
+    private fun clearCheckoutPriceDeadline() {
+        checkoutPriceDeadline?.let(main::removeCallbacks)
+        checkoutPriceDeadline = null
     }
 
     private fun catalogReason(productId: String): String = when (unfetchedProducts[productId]) {
@@ -350,16 +361,22 @@ class Billing internal constructor(
         if (missing.isEmpty()) return
         val prioritized = checkoutPriceProduct?.takeIf { it in missing }
         val requested = prioritized?.let(::setOf) ?: missing
+        val trigger = if (prioritized != null) "checkout" else "background"
         val request = ++productRequest
+        if (prioritized != null && checkoutPriceDeadline == null) {
+            checkoutPriceDeadline = Runnable {
+                finishCheckoutPriceCheck(CheckoutPriceCheckStatus.RETRY_NEEDED, "timeout")
+            }.also { main.postDelayed(it, 12_000L) }
+        }
         productDeadline = Runnable {
             if (!finishProductQuery(request)) return@Runnable
             unfetchedProducts.keys.removeAll(requested)
             lastCatalogFailure = CatalogFailure("query_timeout", products = requested)
-            Telemetry.event("billing_catalog_failed", "reason" to "timeout", "attempt" to attempt)
+            Telemetry.event("billing_catalog_failed", "reason" to "timeout", "attempt" to attempt, "trigger" to trigger)
             scheduleProductRetry(attempt)
         }.also { main.postDelayed(it, 15_000L) }
         Telemetry.event("billing_catalog_query", "attempt" to attempt, "requested" to requested.size,
-            "trigger" to if (prioritized != null) "checkout" else "background")
+            "trigger" to trigger)
         client.queryProducts(requested.toList()) { result, response, unfetchedStatus ->
             main.post {
                 if (!finishProductQuery(request)) return@post
@@ -368,7 +385,8 @@ class Billing internal constructor(
                     unfetchedProducts.keys.removeAll(requested)
                     productsUnavailable = report("products", result)
                     lastCatalogFailure = CatalogFailure("query_error", code, requested)
-                    Telemetry.event("billing_catalog_failed", "reason" to "play_error", "code" to code, "attempt" to attempt)
+                    Telemetry.event("billing_catalog_failed", "reason" to "play_error", "code" to code,
+                        "attempt" to attempt, "trigger" to trigger)
                     if (!productsUnavailable && canRetryProducts(code)) scheduleProductRetry(attempt)
                     else finishCheckoutPriceCheckFailure()
                     return@post
