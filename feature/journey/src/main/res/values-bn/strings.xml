@@ -64,8 +64,7 @@
     <string name="purchases_restored">আপনার কেনাকাটার তথ্য যাচাই করা হয়েছে</string>
     <string name="courses">রুট</string>
     <string name="courses_hint">লক করা রুট বেছেও জানালার বাইরের দৃশ্য আগে থেকে দেখে নিতে পারবেন।</string>
-    <string name="course_recommendation_title">পরের যাত্রায় %1$s কেমন হয়?</string>
-    <string name="course_preview_start">৩০ সেকেন্ডের প্রিভিউ</string>
+    <string name="course_preview_start">%1$s · বিনামূল্যে %2$d সেকেন্ড চড়ুন</string>
     <string name="course_preview_exit">প্রিভিউ শেষ করুন</string>
     <string name="course_preview_remaining">আর %1$d সেকেন্ড</string>
     <string name="course_preview_finished">এই যাত্রা চালিয়ে যান</string>

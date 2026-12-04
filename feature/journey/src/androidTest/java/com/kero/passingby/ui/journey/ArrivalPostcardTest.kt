@@ -93,9 +93,17 @@ class ArrivalPostcardTest {
     @Test fun firstArrivalPreviewPlaysIndependentlyAndOffersTheRouteAfterThirtySeconds() {
         host = launchHost(previewArrival = true)
         try {
-            val startPreview = host.getString(R.string.course_preview_start)
+            val previewActions = host.journey.courses.filter { it.purchasePreview != null }.map { course ->
+                host.getString(R.string.course_preview_start, host.getString(course.region), COURSE_PREVIEW_SECONDS)
+            }
+            var startPreview = ""
+            awaitCondition("Free preview button is visible") {
+                startPreview = previewActions.firstOrNull { visible(it) != null }.orEmpty()
+                startPreview.isNotEmpty()
+            }
             val exitPreview = host.getString(R.string.course_preview_exit)
             click(awaitVisible(startPreview))
+            awaitVisible(host.getString(R.string.unlock_once))
             click(awaitVisible(exitPreview))
             inst.runOnMainSync {
                 assertNull(host.journey.activeCoursePreview)

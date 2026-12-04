@@ -237,21 +237,19 @@ fun ArrivalCard(
         )
         Spacer(Modifier.height(4.dp))
         PrimaryButton(stringResource(R.string.rest_and_continue, REST_MINUTES), onRest, Modifier.fillMaxWidth())
+        if (previewRegion != null && onPreviewCourse != null) {
+            QuietButton(
+                stringResource(R.string.course_preview_start, previewRegion, COURSE_PREVIEW_SECONDS),
+                onPreviewCourse,
+                Modifier.fillMaxWidth().border(1.dp, Pb.Line, CircleShape).padding(horizontal = 12.dp),
+                color = Pb.Ink,
+            )
+        }
         QuietButton(stringResource(R.string.get_off_here), onGetOff, Modifier.fillMaxWidth())
         // 다 왔을 때가 친구에게 알려 주고 싶은 순간이라 여기에 둔다. 두 버튼보다 눈에 덜 띄게 작은 글자로.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (onViewPostcard != null) SmallLink(stringResource(R.string.view_arrival_postcard), onViewPostcard)
             SmallLink(stringResource(R.string.share_app), onShare)
-        }
-        if (previewRegion != null && onPreviewCourse != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(
-                    stringResource(R.string.course_recommendation_title, previewRegion),
-                    modifier = Modifier.weight(1f),
-                    style = PbType.body.copy(color = Pb.InkSoft),
-                )
-                SmallLink(stringResource(R.string.course_preview_start), onPreviewCourse)
-            }
         }
     }
 }

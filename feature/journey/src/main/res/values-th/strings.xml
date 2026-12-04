@@ -62,8 +62,7 @@
     <string name="purchases_restored">ตรวจสอบรายการซื้อของคุณแล้ว</string>
     <string name="courses">เส้นทาง</string>
     <string name="courses_hint">เลือกเส้นทางที่ล็อกอยู่เพื่อชมวิวตัวอย่างได้</string>
-    <string name="course_recommendation_title">เที่ยวหน้าไป %1$s กันไหม</string>
-    <string name="course_preview_start">ดูตัวอย่าง 30 วินาที</string>
+    <string name="course_preview_start">%1$s · ลองนั่งฟรี %2$d วินาที</string>
     <string name="course_preview_exit">จบการดูตัวอย่าง</string>
     <string name="course_preview_remaining">เหลือ %1$d วินาที</string>
     <string name="course_preview_finished">เดินทางต่อในเส้นทางนี้</string>

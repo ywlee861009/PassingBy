@@ -64,8 +64,7 @@
     <string name="purchases_restored">Deine Käufe wurden geprüft</string>
     <string name="courses">Strecken</string>
     <string name="courses_hint">Auch gesperrte Strecken kannst du auswählen und dir in der Vorschau ansehen.</string>
-    <string name="course_recommendation_title">Wie wäre es bei deiner nächsten Reise mit %1$s?</string>
-    <string name="course_preview_start">30-Sekunden-Vorschau</string>
+    <string name="course_preview_start">%1$s · %2$d Sek. kostenlos mitfahren</string>
     <string name="course_preview_exit">Vorschau beenden</string>
     <string name="course_preview_remaining">Noch %1$d Sek.</string>
     <string name="course_preview_finished">Diese Reise fortsetzen</string>

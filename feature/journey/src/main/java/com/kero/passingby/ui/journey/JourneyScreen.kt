@@ -284,7 +284,17 @@ fun JourneyScreen(
     }
 
     vm.activeCoursePreview?.let { preview ->
-        CoursePreviewScreen(preview, { frameTick }, onExit = { vm.endCoursePreview() })
+        val course = preview.program.course
+        val locked = !vm.owns(course)
+        val price = vm.priceOf(course)
+        RecoverOfferPrice(course.productId.takeIf { locked && price == null && purchaseScreenVisible }, vm)
+        val priceLabel = when {
+            !locked -> null
+            vm.checkoutPriceStatus(course) == CheckoutPriceCheckStatus.CHECKING ->
+                stringResource(R.string.purchase_price_checking)
+            else -> price ?: stringResource(R.string.price_pending)
+        }
+        CoursePreviewScreen(preview, { frameTick }, priceLabel, onExit = { vm.endCoursePreview() })
         return
     }
 

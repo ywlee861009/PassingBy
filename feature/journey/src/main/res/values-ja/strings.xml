@@ -62,8 +62,7 @@
     <string name="purchases_restored">購入履歴を確認しました</string>
     <string name="courses">コース</string>
     <string name="courses_hint">未解放のコースも選んで、車窓の風景をプレビューできます。</string>
-    <string name="course_recommendation_title">次は%1$sの旅はいかがですか？</string>
-    <string name="course_preview_start">30秒プレビュー</string>
+    <string name="course_preview_start">%1$s · %2$d秒無料で試乗</string>
     <string name="course_preview_exit">プレビューを終了</string>
     <string name="course_preview_remaining">残り%1$d秒</string>
     <string name="course_preview_finished">この旅を続ける</string>

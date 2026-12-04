@@ -464,8 +464,6 @@ class JourneyViewModel(
         activeCoursePreview = CoursePreview(program)
         applySound()
         Telemetry.event("course_recommendation_preview", "course" to candidate.id)
-        val productId = candidate.productId
-        if (productId != null && priceOf(candidate) == null) billing.checkPrice(productId)
     }
 
     internal fun endCoursePreview(completed: Boolean = false) {

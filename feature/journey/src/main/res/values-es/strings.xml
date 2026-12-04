@@ -64,8 +64,7 @@
     <string name="purchases_restored">Hemos comprobado tus compras</string>
     <string name="courses">Rutas</string>
     <string name="courses_hint">Puedes elegir una ruta bloqueada para ver una parte del paisaje.</string>
-    <string name="course_recommendation_title">¿Qué tal %1$s para tu próximo viaje?</string>
-    <string name="course_preview_start">Vista previa de 30 s</string>
+    <string name="course_preview_start">%1$s · Viaja %2$d s gratis</string>
     <string name="course_preview_exit">Terminar vista previa</string>
     <string name="course_preview_remaining">Tiempo restante · %1$d s</string>
     <string name="course_preview_finished">Continúa este viaje</string>

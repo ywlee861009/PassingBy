@@ -65,8 +65,7 @@
     <string name="purchases_restored">Your purchases have been checked</string>
     <string name="courses">Courses</string>
     <string name="courses_hint">You can pick a locked course too and preview the view.</string>
-    <string name="course_recommendation_title">How about %1$s for your next ride?</string>
-    <string name="course_preview_start">30-second preview</string>
+    <string name="course_preview_start">Try %1$s free for %2$d seconds</string>
     <string name="course_preview_exit">End preview</string>
     <string name="course_preview_remaining">%1$d sec left</string>
     <string name="course_preview_finished">Continue this journey</string>

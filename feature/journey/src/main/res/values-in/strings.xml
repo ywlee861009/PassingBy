@@ -62,8 +62,7 @@
     <string name="purchases_restored">Pembelian Anda sudah diperiksa</string>
     <string name="courses">Rute</string>
     <string name="courses_hint">Anda juga bisa memilih rute terkunci untuk melihat pratinjau pemandangannya.</string>
-    <string name="course_recommendation_title">Bagaimana kalau ke %1$s di perjalanan berikutnya?</string>
-    <string name="course_preview_start">Pratinjau 30 detik</string>
+    <string name="course_preview_start">%1$s · Coba naik gratis %2$d detik</string>
     <string name="course_preview_exit">Akhiri pratinjau</string>
     <string name="course_preview_remaining">Sisa %1$d detik</string>
     <string name="course_preview_finished">Lanjutkan perjalanan ini</string>

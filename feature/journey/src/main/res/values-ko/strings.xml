@@ -62,8 +62,7 @@
     <string name="purchases_restored">구매 내역을 확인했어요</string>
     <string name="courses">코스</string>
     <string name="courses_hint">잠긴 코스도 골라서 창밖을 미리 볼 수 있어요.</string>
-    <string name="course_recommendation_title">다음엔 %1$s 여행 어때요?</string>
-    <string name="course_preview_start">30초 미리보기</string>
+    <string name="course_preview_start">%1$s · %2$d초 무료로 타보기</string>
     <string name="course_preview_exit">미리보기 끝내기</string>
     <string name="course_preview_remaining">%1$d초 남음</string>
     <string name="course_preview_finished">이 여정을 이어가 볼까요?</string>

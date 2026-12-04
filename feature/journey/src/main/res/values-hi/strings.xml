@@ -64,8 +64,7 @@
     <string name="purchases_restored">आपकी खरीदारी की जाँच हो गई</string>
     <string name="courses">रूट</string>
     <string name="courses_hint">लॉक किए गए रूट को चुनकर भी वहाँ के नज़ारे की झलक देख सकते हैं।</string>
-    <string name="course_recommendation_title">अगला सफ़र %1$s का हो जाए?</string>
-    <string name="course_preview_start">30 सेकंड की झलक</string>
+    <string name="course_preview_start">%1$s · %2$d सेकंड मुफ़्त सफ़र करें</string>
     <string name="course_preview_exit">झलक बंद करें</string>
     <string name="course_preview_remaining">%1$d सेकंड बाकी</string>
     <string name="course_preview_finished">इस सफ़र को जारी रखें</string>
