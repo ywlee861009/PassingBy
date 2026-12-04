@@ -1,2 +1,1 @@
-Read the Privacy Policy and Terms of Service in your app language from Settings.
-After your first completed journey, try 30 seconds of a new route with moving scenery and train sounds, then see its local price.
+The purchase screen now checks the displayed route’s local price first and retries when your connection returns.
