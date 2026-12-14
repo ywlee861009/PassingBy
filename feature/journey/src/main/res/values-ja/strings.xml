@@ -20,6 +20,8 @@
     <string name="change_course">コースを変更</string>
     <string name="depart_minutes">出発する · %1$d分</string>
     <string name="ticket_note">残り時間は通知で確認できます。窓の外の景色をお楽しみください。</string>
+    <string name="bundle_name">鉄道の旅 10コースセット</string>
+    <string name="bundle_price">10コースをまとめて開放 · %1$s</string>
     <string name="unlock_course_price">コースを解放 · %1$s</string>
     <string name="price_pending">チケットで価格を確認</string>
     <string name="purchase_price_check">価格を確認</string>

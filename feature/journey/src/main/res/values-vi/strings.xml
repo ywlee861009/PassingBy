@@ -20,6 +20,8 @@
     <string name="change_course">Đổi tuyến</string>
     <string name="depart_minutes">Khởi hành · %1$d phút</string>
     <string name="ticket_note">Bạn có thể xem thời gian còn lại trong thông báo. Cứ thong thả ngắm cảnh nhé.</string>
+    <string name="bundle_name">Gói 10 tuyến tàu</string>
+    <string name="bundle_price">Mở khóa 10 tuyến · %1$s</string>
     <string name="unlock_course_price">Mở khóa tuyến · %1$s</string>
     <string name="price_pending">Xem giá trên vé</string>
     <string name="purchase_price_check">Kiểm tra giá</string>

@@ -22,6 +22,8 @@
     <string name="change_course">रूट बदलें</string>
     <string name="depart_minutes">सफ़र शुरू करें · %1$d मिनट</string>
     <string name="ticket_note">बचा हुआ समय सूचनाओं में दिखेगा। आप बस बाहर का नज़ारा देखें।</string>
+    <string name="bundle_name">10 ट्रेन रूट का पैक</string>
+    <string name="bundle_price">10 रूट अनलॉक करें · %1$s</string>
     <string name="unlock_course_price">रूट अनलॉक करें · %1$s</string>
     <string name="price_pending">टिकट पर कीमत देखें</string>
     <string name="purchase_price_check">कीमत देखें</string>

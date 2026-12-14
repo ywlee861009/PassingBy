@@ -20,6 +20,8 @@
     <string name="change_course">Ganti rute</string>
     <string name="depart_minutes">Berangkat · %1$d mnt</string>
     <string name="ticket_note">Sisa waktu muncul di notifikasi. Nikmati saja pemandangannya.</string>
+    <string name="bundle_name">Paket 10 rute kereta</string>
+    <string name="bundle_price">Buka 10 rute · %1$s</string>
     <string name="unlock_course_price">Buka rute · %1$s</string>
     <string name="price_pending">Cek harga di tiket</string>
     <string name="purchase_price_check">Cek harga</string>

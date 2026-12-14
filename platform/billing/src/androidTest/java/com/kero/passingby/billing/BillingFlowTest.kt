@@ -144,6 +144,25 @@ class BillingFlowTest {
         assertEquals(listOf(FIRST), play.nextProductRequest().productIds)
     }
 
+    @Test fun visibleOfferCanRecoverAfterTransientRetriesWithoutOpeningCheckout() = withFlow {
+        onMain { billing.checkPrice(SECOND) }
+        repeat(4) { play.nextProductRequest().respond(NETWORK_ERROR) }
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(SECOND to CheckoutPriceCheckStatus.RETRY_NEEDED, priceChecks.last())
+            billing.retryVisiblePrice(SECOND)
+        }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(SECOND), productIds)
+            respond(OK, detail(SECOND, SECOND_PRICE, 1_500_000_000L))
+        }
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(SECOND_PRICE, prices[SECOND])
+            assertEquals(0, play.launches)
+        }
+    }
+
     @Test fun checkingPriceTakesPriorityOverBackgroundBackoffAndWaitsForAnotherTap() = withFlow {
         onMain { billing.connect() }
         repeat(3) { play.nextProductRequest().respond(NETWORK_ERROR) }
@@ -304,6 +323,95 @@ class BillingFlowTest {
         }
     }
 
+    @Test fun offlineSkipsRetriesAndRestoresVisiblePriceBeforeBackgroundCatalog() = withFlow {
+        onMain {
+            billing.connect()
+            billing.networkChanged(false, null)
+            billing.checkPrice(SECOND)
+        }
+        instrumentation.waitForIdleSync()
+        assertTrue(play.productRequests.isEmpty())
+        onMain {
+            assertEquals(SECOND to CheckoutPriceCheckStatus.RETRY_NEEDED, priceChecks.last())
+            billing.networkChanged(true, SECOND)
+        }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(SECOND), productIds)
+            respond(OK, detail(SECOND, SECOND_PRICE, 1_500_000_000L))
+        }
+        assertEquals(listOf(FIRST), play.nextProductRequest().productIds)
+        onMain {
+            assertEquals(SECOND_PRICE, prices[SECOND])
+            assertEquals(0, play.launches)
+        }
+    }
+
+    @Test fun losingNetworkBeforePurchaseBlocksCachedCheckoutAndRechecksAfterRecovery() = withFlow {
+        loadPrices()
+        onMain {
+            billing.networkChanged(false, FIRST)
+            assertEquals(PurchaseLaunch.UNAVAILABLE, purchase(FIRST))
+            assertEquals(0, play.launches)
+            assertNull(prices[FIRST])
+            billing.networkChanged(true, FIRST)
+        }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(FIRST), productIds)
+            respond(OK, detail(FIRST, FIRST_PRICE, 900_000_000L))
+        }
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(FIRST_PRICE, prices[FIRST])
+            assertEquals(0, play.launches)
+        }
+    }
+
+    @Test fun stalePriceRequiresNewConsentAndDoesNotLaunchAutomatically() = withFlow {
+        loadPrices()
+        onMain {
+            now += 30 * 60_000L
+            assertEquals(PurchaseLaunch.CHECKING_PRICE, purchase(FIRST))
+            assertTrue(prices.isEmpty())
+        }
+        play.nextProductRequest().respond(OK, detail(FIRST, SECOND_PRICE, 1_500_000_000L))
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(SECOND_PRICE, prices[FIRST])
+            assertEquals(0, play.launches)
+            assertEquals(PurchaseLaunch.LAUNCHED, purchase(FIRST))
+        }
+    }
+
+    @Test fun optionalSkuMissingDoesNotRetryOrBlockIndividualProducts() = withFlow(setOf(PACK)) {
+        onMain { billing.connect() }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(FIRST, SECOND, PACK), productIds)
+            respond(OK, detail(FIRST, FIRST_PRICE, 900_000_000L), detail(SECOND, SECOND_PRICE, 1_500_000_000L),
+                unfetched = mapOf(PACK to UnfetchedProduct.StatusCode.PRODUCT_NOT_FOUND))
+        }
+        instrumentation.waitForIdleSync()
+        onMain {
+            billing.onResume()
+            assertEquals(PurchaseLaunch.LAUNCHED, purchase(FIRST))
+        }
+        assertNull(play.productRequests.poll(1500, TimeUnit.MILLISECONDS))
+    }
+
+    @Test fun optionalPackGrantedAndAcknowledgedLikeAnIndividualCourse() = withFlow(setOf(PACK)) {
+        onMain { billing.checkPrice(PACK) }
+        play.nextProductRequest().apply {
+            assertEquals(listOf(PACK), productIds)
+            respond(OK, detail(PACK, "₩4,900", 4_900_000_000L))
+        }
+        instrumentation.waitForIdleSync()
+        onMain {
+            assertEquals(PurchaseLaunch.LAUNCHED, purchase(PACK))
+            play.updatePurchase(OK, listOf(approvedPurchase(PACK)))
+            assertEquals(setOf(PACK), owned)
+            assertEquals(listOf(PURCHASE_TOKEN), play.acknowledged)
+        }
+    }
+
     private fun Flow.loadPrices() {
         onMain { billing.connect() }
         play.nextProductRequest().respond(
@@ -314,8 +422,8 @@ class BillingFlowTest {
         instrumentation.waitForIdleSync()
     }
 
-    private fun withFlow(block: Flow.() -> Unit) {
-        val flow = onMain { Flow() }
+    private fun withFlow(optional: Set<String> = emptySet(), block: Flow.() -> Unit) {
+        val flow = onMain { Flow(optional) }
         try {
             flow.block()
         } finally {
@@ -329,7 +437,8 @@ class BillingFlowTest {
         return checkNotNull(outcome).getOrThrow()
     }
 
-    private class Flow {
+    private class Flow(optional: Set<String>) {
+        var now = 0L
         private val activity = Activity()
         val play = FakePlay()
         var prices = emptyMap<String, String>()
@@ -341,6 +450,8 @@ class BillingFlowTest {
         val priceChecks = mutableListOf<Pair<String, CheckoutPriceCheckStatus>>()
         val billing = Billing(
             productIds = listOf(FIRST, SECOND),
+            optionalProducts = optional,
+            elapsedMillis = { now },
             onPrices = { prices = it },
             onOwned = { ids, _ -> owned += ids },
             onRestore = {},
@@ -429,6 +540,7 @@ class BillingFlowTest {
     }
 
     private companion object {
+        const val PACK = "course_bundle_10"
         const val FIRST = "course_korea_gangneung"
         const val SECOND = "course_portugal"
         const val FIRST_PRICE = "₩900"

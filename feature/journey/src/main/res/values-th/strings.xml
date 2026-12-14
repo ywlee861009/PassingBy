@@ -20,6 +20,8 @@
     <string name="change_course">เปลี่ยนเส้นทาง</string>
     <string name="depart_minutes">ออกเดินทาง · %1$d นาที</string>
     <string name="ticket_note">ดูเวลาที่เหลือได้ในการแจ้งเตือน ระหว่างนี้ก็ชมวิวได้ตามสบาย</string>
+    <string name="bundle_name">แพ็กเส้นทางรถไฟ 10 เส้นทาง</string>
+    <string name="bundle_price">ปลดล็อก 10 เส้นทาง · %1$s</string>
     <string name="unlock_course_price">ปลดล็อกเส้นทาง · %1$s</string>
     <string name="price_pending">ดูราคาบนตั๋ว</string>
     <string name="purchase_price_check">ตรวจสอบราคา</string>

@@ -22,6 +22,8 @@
     <string name="change_course">Strecke wechseln</string>
     <string name="depart_minutes">Starten · %1$d Min.</string>
     <string name="ticket_note">Die verbleibende Zeit siehst du in deinen Benachrichtigungen. Genieß die Aussicht.</string>
+    <string name="bundle_name">Paket mit 10 Zugstrecken</string>
+    <string name="bundle_price">10 Strecken freischalten · %1$s</string>
     <string name="unlock_course_price">Strecke freischalten · %1$s</string>
     <string name="price_pending">Preis auf dem Ticket prüfen</string>
     <string name="purchase_price_check">Preis prüfen</string>

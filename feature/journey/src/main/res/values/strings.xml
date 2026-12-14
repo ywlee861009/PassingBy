@@ -23,6 +23,8 @@
     <string name="change_course">Change course</string>
     <string name="depart_minutes">Depart · %1$d min</string>
     <string name="ticket_note">We\'ll keep the time left in your notifications. Just enjoy the view.</string>
+    <string name="bundle_name">10-route collection</string>
+    <string name="bundle_price">Unlock 10 routes · %1$s</string>
     <string name="unlock_course_price">Unlock course · %1$s</string>
     <string name="price_pending">Check price on the ticket</string>
     <string name="purchase_price_check">Check price</string>

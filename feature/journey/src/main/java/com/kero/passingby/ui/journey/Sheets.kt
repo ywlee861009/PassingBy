@@ -238,6 +238,9 @@ internal fun CoursePreviewPurchaseSheetContent(
     owned: Boolean,
     price: String?,
     priceStatus: CheckoutPriceCheckStatus?,
+    pending: Boolean,
+    bundlePrice: String?,
+    onBundle: () -> Unit,
     onBuy: () -> Unit,
     onChoose: () -> Unit,
     onDismiss: () -> Unit,
@@ -251,7 +254,31 @@ internal fun CoursePreviewPurchaseSheetContent(
     if (owned) {
         PrimaryButton(stringResource(R.string.course_preview_choose), onChoose, Modifier.fillMaxWidth())
     } else {
-        CoursePurchaseAction(price, priceStatus, onBuy)
+        CoursePurchaseAction(price, priceStatus, onBuy, pending)
+        if (bundlePrice != null) BundleLink(bundlePrice, onBundle)
+    }
+    QuietButton(stringResource(R.string.close), onDismiss, Modifier.fillMaxWidth())
+}
+
+@Composable
+internal fun BundleSheetContent(
+    courses: List<Course>,
+    price: String?,
+    priceStatus: CheckoutPriceCheckStatus?,
+    eligible: Boolean,
+    pending: Boolean,
+    onBuy: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BasicText(stringResource(R.string.bundle_name), Modifier.semantics { heading() },
+        style = PbType.title.copy(color = Pb.Ink))
+    for (course in courses) {
+        BasicText(courseLabel(course), style = PbType.label.copy(color = Pb.Ink))
+    }
+    if (eligible || pending) {
+        CoursePurchaseAction(price, priceStatus, onBuy, pending, priceLabel = R.string.bundle_price)
+    } else {
+        BasicText(stringResource(R.string.purchase_unavailable), style = PbType.body.copy(color = Pb.InkSoft))
     }
     QuietButton(stringResource(R.string.close), onDismiss, Modifier.fillMaxWidth())
 }
@@ -263,12 +290,15 @@ fun CourseSheetContent(
     current: Course,
     owns: (Course) -> Boolean,
     priceOf: (Course) -> String?,
+    bundlePrice: String? = null,
+    onBundle: () -> Unit = {},
     onPick: (Course) -> Unit,
 ) {
     val res = LocalResources.current
     val uriHandler = LocalUriHandler.current
     BasicText(stringResource(R.string.courses), style = PbType.title.copy(color = Pb.Ink))
     BasicText(stringResource(R.string.courses_hint), style = PbType.body.copy(color = Pb.InkSoft))
+    if (bundlePrice != null) BundleLink(bundlePrice, onBundle)
     for (c in courses) {
         val selected = c == current
         Row(

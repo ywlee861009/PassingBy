@@ -21,6 +21,7 @@ import com.kero.passingby.experience.JourneyStation as Station
 import com.kero.passingby.billing.Billing
 import com.kero.passingby.billing.CheckoutPriceCheckStatus
 import com.kero.passingby.billing.PurchaseLaunch
+import com.kero.passingby.billing.PurchaseSource
 import com.kero.passingby.billing.RestoreStatus
 import com.kero.passingby.journey.SessionRuntime
 import com.kero.passingby.journey.SessionEvent
@@ -142,7 +143,20 @@ class JourneyViewModel(
     var prices by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     private var checkoutPriceCheck by mutableStateOf<Pair<String, CheckoutPriceCheckStatus>?>(null)
+    private var purchasesChecked by mutableStateOf(false)
+    private var pending by mutableStateOf(emptySet<String>())
+    private val products = registry.courses.mapNotNull { it.productId }.toSet()
+    internal val bundledCourses = registry.courses.filter { it.productId in CourseBundle.members }
+    internal val canOfferBundle: Boolean
+        get() {
+            val owned = bundledCourses.filter(::owns).mapNotNull { it.productId }.toSet()
+            return CourseBundle.canOffer(purchasesChecked, products, owned, pending)
+        }
+    internal val bundlePrice get() = prices[CourseBundle.ID]?.takeIf { canOfferBundle }
+    internal val bundlePending get() = pending.any { it == CourseBundle.ID || it in CourseBundle.members }
+    internal val bundlePriceStatus get() = checkoutPriceCheck?.takeIf { it.first == CourseBundle.ID }?.second
     private var visibleOfferProduct: String? = null
+    private var visibleOfferSource: String? = null
     private var visibleOfferPriceLogged = false
     private var visibleOfferStartedAt = 0L
     internal var activeCoursePreview by mutableStateOf<CoursePreview?>(null)
@@ -154,13 +168,19 @@ class JourneyViewModel(
         private set
     private val billing = Billing(
         app,
-        registry.courses.mapNotNull { it.productId },
+        products.toList(),
+        optionalProducts = if (products.containsAll(CourseBundle.members)) setOf(CourseBundle.ID) else emptySet(),
         onPrices = { prices = it },
-        onOwned = { ids, _ ->
-            val courses = courses.filter { it.productId in ids }.map { it.id }.toSet()
-            if (!unlocked.containsAll(courses)) {
-                for (id in courses - unlocked) Telemetry.event("course_unlock", "course" to id)
-                unlocked = unlocked + courses
+        onPendingProducts = { pending = it },
+        onOwned = { ids, source ->
+            if (source == PurchaseSource.QUERY) purchasesChecked = true
+            val grants = CourseBundle.expand(ids)
+            val newCourses = registry.courses.filter { it.productId in grants && it.id !in unlocked }
+            if (newCourses.isNotEmpty()) {
+                for (c in newCourses) Telemetry.event("course_unlock", "course" to c.id,
+                    "product" to if (CourseBundle.ID in ids && c.productId in CourseBundle.members) CourseBundle.ID else c.productId.orEmpty(),
+                    "source" to source.name.lowercase())
+                unlocked = unlocked + newCourses.map { it.id }
                 store.unlocked = unlocked
             }
         },
@@ -294,42 +314,63 @@ class JourneyViewModel(
     fun checkoutPriceStatus(c: Course): CheckoutPriceCheckStatus? =
         checkoutPriceCheck?.takeIf { it.first == c.productId }?.second
 
-    internal fun checkOfferPrice(productId: String, networkRecovered: Boolean = false) =
-        billing.checkPrice(productId, networkRecovered)
+    internal fun checkOfferPrice(productId: String) = billing.checkPrice(productId)
+
+    internal fun retryOfferPrice(productId: String) = billing.retryVisiblePrice(productId)
+
+    internal fun onBillingNetworkChanged(available: Boolean, productId: String?, initial: Boolean = false) {
+        billing.networkChanged(available, productId, initial)
+    }
+
+    internal fun paymentPending(c: Course) = c.productId in CourseBundle.expand(pending)
 
     /** 실제 구매 승차권을 본 방문마다 노출과 가격 표시를 한 번씩 기록한다. */
-    fun trackPaidOffer(c: Course?, priceShown: Boolean) {
-        val productId = c?.productId
-        if (visibleOfferProduct != productId) {
+    internal fun trackPaidOffer(productId: String?, priceShown: Boolean, source: String) {
+        if (visibleOfferProduct != productId || visibleOfferSource != source) {
             visibleOfferProduct = productId
+            visibleOfferSource = source
             visibleOfferPriceLogged = false
             visibleOfferStartedAt = SystemClock.elapsedRealtime()
-            if (productId != null) Telemetry.event("billing_offer_view", "product" to productId)
+            if (productId != null) Telemetry.event("billing_offer_view", "product" to productId, "offer_surface" to source)
         }
         if (productId != null && priceShown && !visibleOfferPriceLogged) {
             visibleOfferPriceLogged = true
-            Telemetry.event("billing_price_shown", "product" to productId)
+            Telemetry.event("billing_price_shown", "product" to productId, "offer_surface" to source)
             if (SystemClock.elapsedRealtime() - visibleOfferStartedAt <= 5_000L) {
-                Telemetry.event("billing_price_shown_in_5s", "product" to productId)
+                Telemetry.event("billing_price_shown_in_5s", "product" to productId, "offer_surface" to source)
             }
         }
     }
 
     /** 가격을 모를 때는 가격만 확인하고, 가격이 표시된 구매 버튼에서 Play 결제창을 연다. */
-    fun buy(activity: Activity, c: Course = course) {
+    internal fun buy(activity: Activity, c: Course, displayedPrice: String?, source: String) {
         val id = c.productId ?: return
         if (owns(c)) return
-        val hasPrice = priceOf(c) != null
+        if (paymentPending(c)) {
+            notify(R.string.purchase_pending)
+            return
+        }
+        buyProduct(activity, id, c.id, displayedPrice, source)
+    }
+
+    internal fun buyBundle(activity: Activity, displayedPrice: String?) {
+        if (!canOfferBundle || bundlePrice != displayedPrice) return
+        buyProduct(activity, CourseBundle.ID, CourseBundle.ID, displayedPrice, "bundle")
+    }
+
+    private fun buyProduct(activity: Activity, id: String, courseId: String, displayedPrice: String?, source: String) {
+        val hasPrice = displayedPrice != null && prices[id] == displayedPrice
         // 노출 효과가 실행되기 전에 탭을 받아도 단계 순서를 지킨다.
-        if (telemetryOn) trackPaidOffer(c, hasPrice)
+        if (telemetryOn) trackPaidOffer(id, hasPrice, source)
         if (!hasPrice) {
-            Telemetry.event("billing_price_check_tap", "product" to id)
+            Telemetry.event("billing_price_check_tap", "product" to id, "offer_surface" to source)
             billing.checkPrice(id)
             return
         }
-        val result = billing.purchase(activity, id)
+        val result = billing.purchase(activity, id, source)
         Telemetry.event(
-            "purchase_tap", "course" to c.id, "launched" to (result == PurchaseLaunch.LAUNCHED),
+            "purchase_tap", "course" to courseId, "product" to id, "offer_surface" to source,
+            "launched" to (result == PurchaseLaunch.LAUNCHED),
             "outcome" to result.name.lowercase(),
         )
         when (result) {
@@ -347,6 +388,7 @@ class JourneyViewModel(
 
     /** 앱 밖에서 완료된 대기 구매도 복귀할 때 확인한다. 초기 연결 조회와 겹치면 합쳐진다. */
     fun onResume() {
+        purchasesChecked = false
         billing.onResume()
         previewPaused = false
         if (activeCoursePreview != null) applySound()

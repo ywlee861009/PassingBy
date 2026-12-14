@@ -90,14 +90,17 @@ fun TicketCard(
     notificationsEnabled: Boolean = true,
     onEnableNotifications: () -> Unit = {},
     compactPurchasePreview: Boolean = false,
+    pending: Boolean = false,
+    bundlePrice: String? = null,
+    onBundle: () -> Unit = {},
 ) {
     val res = LocalResources.current
     val first = stringResource(course.ordered(direction).first().name)
     val region = stringResource(course.region)
     val preview = if (owned) null else course.purchasePreview
-    Sheet(paper, modifier) {
+    Sheet(paper, modifier, scrollable = !owned && (compactPurchasePreview || preview == null)) {
         Column(
-            modifier = if (preview == null) Modifier else {
+            modifier = if (preview == null || compactPurchasePreview) Modifier else {
                 // Keep space for the purchase button when the preview area needs to scroll.
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
             },
@@ -133,17 +136,36 @@ fun TicketCard(
                 style = PbType.body.copy(color = Pb.InkSoft),
             )
         } else {
-            CoursePurchaseAction(price, priceStatus, onBuy)
+            CoursePurchaseAction(price, priceStatus, onBuy, pending)
+            if (bundlePrice != null) BundleLink(bundlePrice, onBundle)
         }
     }
 }
 
 @Composable
-internal fun CoursePurchaseAction(price: String?, priceStatus: CheckoutPriceCheckStatus?, onBuy: () -> Unit) {
+internal fun BundleLink(price: String, onClick: () -> Unit) {
+    QuietButton(stringResource(R.string.bundle_price, price), onClick,
+        Modifier.fillMaxWidth().border(1.dp, Pb.Line, RoundedCornerShape(24.dp)), color = Pb.Ink)
+}
+
+@Composable
+internal fun CoursePurchaseAction(
+    price: String?,
+    priceStatus: CheckoutPriceCheckStatus?,
+    onBuy: () -> Unit,
+    pending: Boolean,
+    onScrim: Boolean = false,
+    priceLabel: Int = R.string.unlock_course_price,
+) {
+    val noteColor = if (onScrim) Pb.OnScrimSoft else Pb.InkSoft
+    if (pending) {
+        BasicText(stringResource(R.string.purchase_pending), style = PbType.body.copy(color = noteColor))
+        return
+    }
     val checking = priceStatus == CheckoutPriceCheckStatus.CHECKING
     val buttonLabel = when {
         checking -> stringResource(R.string.purchase_price_checking)
-        price != null -> stringResource(R.string.unlock_course_price, price)
+        price != null -> stringResource(priceLabel, price)
         priceStatus == CheckoutPriceCheckStatus.RETRY_NEEDED ||
             priceStatus == CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> stringResource(R.string.purchase_price_retry)
         else -> stringResource(R.string.purchase_price_check)
@@ -162,7 +184,7 @@ internal fun CoursePurchaseAction(price: String?, priceStatus: CheckoutPriceChec
     BasicText(
         stringResource(note),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = PbType.body.copy(color = Pb.InkSoft),
+        style = PbType.body.copy(color = noteColor),
     )
 }
 

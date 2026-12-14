@@ -22,6 +22,8 @@
     <string name="change_course">Cambiar de ruta</string>
     <string name="depart_minutes">Iniciar viaje · %1$d min</string>
     <string name="ticket_note">Verás el tiempo restante en tus notificaciones. Tú solo disfruta del paisaje.</string>
+    <string name="bundle_name">Pack de 10 rutas en tren</string>
+    <string name="bundle_price">Desbloquear 10 rutas · %1$s</string>
     <string name="unlock_course_price">Desbloquear ruta · %1$s</string>
     <string name="price_pending">Consulta el precio en el boleto</string>
     <string name="purchase_price_check">Consultar precio</string>

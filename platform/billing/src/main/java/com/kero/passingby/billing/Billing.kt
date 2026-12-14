@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -29,6 +30,9 @@ class Billing internal constructor(
     private val onPurchaseFailed: () -> Unit,
     private val createClient: (PurchasesUpdatedListener) -> PlayBillingConnection,
     private val onCheckoutPriceCheck: (String, CheckoutPriceCheckStatus) -> Unit = { _, _ -> },
+    private val optionalProducts: Set<String> = emptySet(),
+    private val onPendingProducts: (Set<String>) -> Unit = {},
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
     constructor(
         context: Context,
@@ -39,9 +43,12 @@ class Billing internal constructor(
         onPending: () -> Unit,
         onPurchaseFailed: () -> Unit,
         onCheckoutPriceCheck: (String, CheckoutPriceCheckStatus) -> Unit = { _, _ -> },
-    ) : this(productIds, onPrices, onOwned, onRestore, onPending, onPurchaseFailed, playBillingFactory(context), onCheckoutPriceCheck)
+        optionalProducts: Set<String> = emptySet(),
+        onPendingProducts: (Set<String>) -> Unit = {},
+    ) : this(productIds, onPrices, onOwned, onRestore, onPending, onPurchaseFailed, playBillingFactory(context),
+        onCheckoutPriceCheck, optionalProducts, onPendingProducts)
 
-    private class Checkout(val productId: String) {
+    private class Checkout(val productId: String, val surface: String) {
         var rejection: BillingResult? = null
         var hostPaused = false
         var hasPaused = false
@@ -50,7 +57,13 @@ class Billing internal constructor(
     private data class CatalogFailure(val reason: String, val code: Int? = null, val products: Set<String>? = null)
 
     private val main = Handler(Looper.getMainLooper())
-    private val known = productIds.toSet()
+    private val known = productIds.toSet() + optionalProducts
+    private val loadedAt = mutableMapOf<String, Long>()
+    // An optional SKU may not have rolled out yet. Don't retry it on every resume.
+    private val unavailableOptional = mutableSetOf<String>()
+    private var online = true
+    private var paused = false
+    private val missingProducts get() = known - details.keys - unavailableOptional
     private val refresh = PurchaseRefresh()
     private val details = mutableMapOf<String, ProductDetails>()
     private val unfetchedProducts = mutableMapOf<String, Int>()
@@ -63,7 +76,8 @@ class Billing internal constructor(
         val active = checkout ?: return@Runnable
         checkoutWithoutResult = active
         clearCheckout()
-        Telemetry.event("billing_checkout_no_result", "product" to active.productId, "reason" to "no_play_window")
+        Telemetry.event("billing_checkout_no_result", "product" to active.productId,
+            "reason" to "no_play_window", "offer_surface" to active.surface)
         onPurchaseFailed()
     }
     private var checkoutPriceProduct: String? = null
@@ -87,6 +101,8 @@ class Billing internal constructor(
     val ready: Boolean get() = client.isReady
     fun restore() = refreshPurchases(manual = true)
     fun onPause() {
+        paused = true
+        clearProductRetry()
         cancelCheckoutPriceCheck()
         main.removeCallbacks(checkoutLaunchDeadline)
         checkoutReturn?.let(main::removeCallbacks)
@@ -98,6 +114,8 @@ class Billing internal constructor(
     }
 
     fun onResume() {
+        paused = false
+        expirePrices()
         val active = checkout
         if (active?.hostPaused == true) {
             active.hostPaused = false
@@ -107,6 +125,8 @@ class Billing internal constructor(
                 if (checkout === active) {
                     checkoutWithoutResult = active
                     checkout = null
+                    Telemetry.event("billing_checkout_no_result", "product" to active.productId,
+                        "reason" to "returned", "offer_surface" to active.surface)
                 }
             }.also { main.postDelayed(it, 2_000L) }
         }
@@ -187,17 +207,76 @@ class Billing internal constructor(
         refresh.finish(id, success, hasPurchases, hasPending)?.let(onRestore)
     }
 
+    private fun publishPrices() = onPrices(details.mapValues { (_, product) ->
+        requireNotNull(product.oneTimePurchaseOfferDetails).formattedPrice
+    })
+
+    private fun invalidatePrice(id: String) {
+        loadedAt.remove(id)
+        if (details.remove(id) != null) publishPrices()
+    }
+
+    // A focus session may outlive a Play offer. Never launch using a previous session's old price.
+    private fun expirePrices() {
+        val now = elapsedMillis()
+        val expired = loadedAt.filterValues { now - it >= PRICE_LIFETIME_MS }.keys
+        if (expired.isEmpty()) return
+        loadedAt.keys.removeAll(expired)
+        details.keys.removeAll(expired)
+        publishPrices()
+    }
+
+    private fun clearProductRetry() {
+        productRetry?.let(main::removeCallbacks)
+        productRetry = null
+    }
+
+    fun networkChanged(available: Boolean, visibleProduct: String?, initial: Boolean = false) {
+        if (closed || (initial && online == available)) return
+        online = available
+        if (!available) {
+            clearProductRetry()
+            finishProductQuery(productRequest)
+            lastCatalogFailure = CatalogFailure("offline")
+            finishCheckoutPriceCheckFailure()
+        } else if (!paused) {
+            productsUnavailable = false
+            clearProductRetry()
+            if (visibleProduct != null && visibleProduct in missingProducts) {
+                checkPrice(visibleProduct, networkRecovered = true)
+            }
+            // A failed ownership lookup also hides the bundle until Play can verify it.
+            refreshPurchases(manual = false)
+        }
+    }
+
+    fun retryVisiblePrice(productId: String) {
+        if (closed || paused || !online || productsUnavailable || productId in details ||
+            checkoutPriceProduct != null || productDeadline != null || productRetry != null) return
+        val failure = catalogFailureFor(productId) ?: return
+        if (failure.reason.endsWith("_timeout") || failure.code?.let(::canRetryProducts) == true) {
+            checkPrice(productId)
+        }
+    }
+
     fun checkPrice(productId: String, networkRecovered: Boolean = false) {
-        if (closed || productId !in known || productId in details) return
+        if (closed || productId !in known) return
+        expirePrices()
+        if (productId in details) return
         startCheckoutPriceCheck(productId, networkRecovered)
     }
 
-    fun purchase(activity: Activity, productId: String): PurchaseLaunch {
+    fun purchase(activity: Activity, productId: String, surface: String = "ticket"): PurchaseLaunch {
         if (closed || productId !in known) return PurchaseLaunch.UNAVAILABLE
         if (checkout != null) {
             Telemetry.event("billing_checkout_blocked", "product" to productId, "reason" to "in_progress")
             return PurchaseLaunch.IN_PROGRESS
         }
+        if (!online) {
+            invalidatePrice(productId)
+            return startCheckoutPriceCheck(productId)
+        }
+        expirePrices()
         val d = details[productId]
         if (d == null) {
             if (checkoutPriceProduct == productId) return PurchaseLaunch.CHECKING_PRICE
@@ -213,19 +292,21 @@ class Billing internal constructor(
             .apply { d.oneTimePurchaseOfferDetails?.offerToken?.let { setOfferToken(it) } }
             .build()
         val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product)).build()
-        val active = Checkout(productId)
+        val active = Checkout(productId, surface)
         checkout = active
         val result = client.launchBillingFlow(activity, params)
         if (result.responseCode == BillingClient.BillingResponseCode.OK) {
             if (checkout === active && !active.hasPaused) main.postDelayed(checkoutLaunchDeadline, 10_000L)
-            Telemetry.event("billing_checkout_opened", "product" to productId)
+            Telemetry.event("billing_checkout_opened", "product" to productId, "offer_surface" to surface)
             return PurchaseLaunch.LAUNCHED
         }
         // Play Billing can echo this same rejected result on the main queue.
         active.rejection = result
         main.post { if (checkout === active) clearCheckout() }
-        val playUnavailable = report("launch", result)
-        Telemetry.event("billing_checkout_failed", "product" to productId, "stage" to "launch", "code" to result.responseCode)
+        val playUnavailable = report("launch", result, productId)
+        if (result.responseCode == BillingClient.BillingResponseCode.ITEM_UNAVAILABLE) invalidatePrice(productId)
+        Telemetry.event("billing_checkout_failed", "product" to productId, "stage" to "launch",
+            "code" to result.responseCode, "offer_surface" to surface)
         if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) restore()
         return if (playUnavailable) PurchaseLaunch.PLAY_UNAVAILABLE else PurchaseLaunch.UNAVAILABLE
     }
@@ -263,21 +344,24 @@ class Billing internal constructor(
         }
         val product = resultCheckout?.productId ?: productIds.firstOrNull().orEmpty()
         if (resultCheckout != null && resultCheckout === active) clearCheckout()
-        Telemetry.event("purchase_result", "product" to product, "code" to code)
+        val surface = resultCheckout?.surface ?: "external"
+        Telemetry.event("purchase_result", "product" to product, "code" to code, "offer_surface" to surface)
         when (code) {
             BillingClient.BillingResponseCode.OK -> if (purchases != null) {
                 val batch = handle(purchases, PurchaseSource.UPDATE)
-                if (resultCheckout?.productId in batch.owned) Telemetry.event("billing_checkout_completed", "product" to product)
-                if (resultCheckout?.productId in batch.pending) Telemetry.event("billing_checkout_pending", "product" to product)
+                if (resultCheckout?.productId in batch.owned) Telemetry.event("billing_checkout_completed", "product" to product, "offer_surface" to surface)
+                if (resultCheckout?.productId in batch.pending) Telemetry.event("billing_checkout_pending", "product" to product, "offer_surface" to surface)
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> if (resultCheckout != null) {
-                Telemetry.event("billing_checkout_canceled", "product" to product)
+                Telemetry.event("billing_checkout_canceled", "product" to product, "offer_surface" to surface)
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> restore()
             else -> {
-                report("purchase", result)
+                report("purchase", result, product)
+                if (code == BillingClient.BillingResponseCode.ITEM_UNAVAILABLE) invalidatePrice(product)
                 if (resultCheckout != null) {
-                    Telemetry.event("billing_checkout_failed", "product" to product, "stage" to "result", "code" to code)
+                    Telemetry.event("billing_checkout_failed", "product" to product, "stage" to "result",
+                        "code" to code, "offer_surface" to surface)
                 }
                 if (!lateResult || active == null) onPurchaseFailed()
             }
@@ -285,7 +369,7 @@ class Billing internal constructor(
     }
 
     private fun requestProducts(attempt: Int = 0) {
-        if (closed || productDeadline != null || productRetry != null || details.keys.containsAll(known)) return
+        if (closed || paused || !online || productDeadline != null || productRetry != null || missingProducts.isEmpty()) return
         if (client.isReady || connectedOnce) queryProducts(attempt)
         else refreshPurchases(manual = false, productAttempt = attempt)
     }
@@ -300,6 +384,10 @@ class Billing internal constructor(
             checkoutPriceProduct = productId
         }
         checkoutPriceRetries = 0
+        if (!online || productId in unavailableOptional) {
+            finishCheckoutPriceCheck(CheckoutPriceCheckStatus.RETRY_NEEDED, if (!online) "offline" else catalogReason(productId))
+            return PurchaseLaunch.UNAVAILABLE
+        }
         val launch = if (productsUnavailable) {
             finishCheckoutPriceCheck(CheckoutPriceCheckStatus.PLAY_UNAVAILABLE)
             PurchaseLaunch.PLAY_UNAVAILABLE
@@ -309,8 +397,7 @@ class Billing internal constructor(
             if (!alreadyChecking) onCheckoutPriceCheck(productId, CheckoutPriceCheckStatus.CHECKING)
             PurchaseLaunch.CHECKING_PRICE
         }
-        productRetry?.let(main::removeCallbacks)
-        productRetry = null
+        clearProductRetry()
         requestProducts()
         return launch
     }
@@ -356,12 +443,15 @@ class Billing internal constructor(
         }.toTypedArray()
 
     private fun queryProducts(attempt: Int) {
-        if (closed || productDeadline != null || productRetry != null) return
-        val missing = known - details.keys
+        // Finish a connection already in flight across onPause. New attempts are gated in requestProducts.
+        if (closed || !online || productDeadline != null || productRetry != null) return
+        val missing = missingProducts
         if (missing.isEmpty()) return
         val prioritized = checkoutPriceProduct?.takeIf { it in missing }
         val requested = prioritized?.let(::setOf) ?: missing
         val trigger = if (prioritized != null) "checkout" else "background"
+        val lookup = requested.singleOrNull() ?: "catalog"
+        val started = elapsedMillis()
         val request = ++productRequest
         if (prioritized != null && checkoutPriceDeadline == null) {
             checkoutPriceDeadline = Runnable {
@@ -372,21 +462,25 @@ class Billing internal constructor(
             if (!finishProductQuery(request)) return@Runnable
             unfetchedProducts.keys.removeAll(requested)
             lastCatalogFailure = CatalogFailure("query_timeout", products = requested)
-            Telemetry.event("billing_catalog_failed", "reason" to "timeout", "attempt" to attempt, "trigger" to trigger)
+            Telemetry.event("billing_catalog_failed", "reason" to "timeout", "product" to lookup,
+                "catalog_reason" to "query_timeout",
+                "attempt" to attempt, "trigger" to trigger, "elapsed_ms" to elapsedMillis() - started)
             scheduleProductRetry(attempt)
         }.also { main.postDelayed(it, 15_000L) }
         Telemetry.event("billing_catalog_query", "attempt" to attempt, "requested" to requested.size,
-            "trigger" to trigger)
+            "trigger" to trigger, "product" to lookup)
         client.queryProducts(requested.toList()) { result, response, unfetchedStatus ->
             main.post {
                 if (!finishProductQuery(request)) return@post
                 val code = result.responseCode
                 if (code != BillingClient.BillingResponseCode.OK) {
                     unfetchedProducts.keys.removeAll(requested)
-                    productsUnavailable = report("products", result)
+                    productsUnavailable = report("products", result, lookup)
                     lastCatalogFailure = CatalogFailure("query_error", code, requested)
                     Telemetry.event("billing_catalog_failed", "reason" to "play_error", "code" to code,
-                        "attempt" to attempt, "trigger" to trigger)
+                        "catalog_reason" to "query_error",
+                        "attempt" to attempt, "trigger" to trigger, "product" to lookup,
+                        "elapsed_ms" to elapsedMillis() - started)
                     if (!productsUnavailable && canRetryProducts(code)) scheduleProductRetry(attempt)
                     else finishCheckoutPriceCheckFailure()
                     return@post
@@ -396,6 +490,7 @@ class Billing internal constructor(
                 for (product in response) {
                     if (product.productId in requested && product.oneTimePurchaseOfferDetails != null) {
                         details[product.productId] = product
+                        loadedAt[product.productId] = elapsedMillis()
                     }
                 }
                 val unfetched = requested - details.keys
@@ -403,19 +498,24 @@ class Billing internal constructor(
                     if (id in unfetched) unfetchedProducts[id] = unfetchedStatus[id] ?: UnfetchedProduct.StatusCode.UNKNOWN
                     else unfetchedProducts.remove(id)
                 }
-                val prices = details.values.mapNotNull { product ->
-                    product.oneTimePurchaseOfferDetails?.formattedPrice?.let { product.productId to it }
-                }.toMap()
-                Telemetry.event("billing_catalog_result", "available" to prices.size, "missing" to known.size - prices.size,
-                    "attempt" to attempt, "requested" to requested.size)
-                onPrices(prices)
+                unavailableOptional += unfetched.filter {
+                    it in optionalProducts && unfetchedProducts[it] != UnfetchedProduct.StatusCode.UNKNOWN
+                }
+                Telemetry.event("billing_catalog_result", "available" to details.size, "missing" to known.size - details.size,
+                    "attempt" to attempt, "requested" to requested.size, "trigger" to trigger, "product" to lookup,
+                    "elapsed_ms" to elapsedMillis() - started)
+                publishPrices()
                 if (unfetched.isNotEmpty()) {
-                    Telemetry.event("billing_products_missing", "count" to unfetched.size, "ids" to unfetched.joinToString(",").take(100))
+                    for (id in unfetched) {
+                        Telemetry.event("billing_products_missing", "product" to id,
+                            *catalogDiagnostics(id, catalogReason(id)))
+                    }
                 }
                 checkoutPriceProduct?.let { checking ->
                     when {
-                        checking in prices -> finishCheckoutPriceCheck(CheckoutPriceCheckStatus.READY)
-                        unfetchedProducts[checking] == UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT ||
+                        checking in details -> finishCheckoutPriceCheck(CheckoutPriceCheckStatus.READY)
+                        checking in unavailableOptional ||
+                            unfetchedProducts[checking] == UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT ||
                             unfetchedProducts[checking] == UnfetchedProduct.StatusCode.NO_ELIGIBLE_OFFER -> finishCheckoutPriceCheckFailure()
                         else -> Unit
                     }
@@ -439,7 +539,7 @@ class Billing internal constructor(
     }
 
     private fun scheduleProductRetry(attempt: Int) {
-        if (closed || productRetry != null || details.keys.containsAll(known)) return
+        if (closed || paused || !online || productRetry != null || missingProducts.isEmpty()) return
         val retryAttempt = if (checkoutPriceProduct != null) checkoutPriceRetries else attempt
         if (retryAttempt >= 3) {
             finishCheckoutPriceCheckFailure()
@@ -477,17 +577,21 @@ class Billing internal constructor(
         if (source == PurchaseSource.QUERY) pendingProducts.clear()
         pendingProducts.removeAll(batch.owned)
         pendingProducts.addAll(batch.pending)
+        onPendingProducts(pendingProducts.toSet())
         onOwned(batch.owned, source)
         if (newPending.isNotEmpty()) {
             Telemetry.event("purchase_pending", "source" to source.name.lowercase(), "count" to newPending.size)
             if (!refresh.restoring || source == PurchaseSource.UPDATE) onPending()
         }
-        for (index in batch.acknowledgeAt) acknowledge(purchases[index].purchaseToken)
+        for (index in batch.acknowledgeAt) {
+            val purchase = purchases[index]
+            acknowledge(purchase.purchaseToken, purchase.products.first { it in known })
+        }
         return batch
     }
 
     /** 토큰은 내부에서만 보관한다. 실패하면 최대 3회 재시도하고 다음 조회에서도 다시 확인한다. */
-    private fun acknowledge(token: String, attempt: Int = 0) {
+    private fun acknowledge(token: String, productId: String, attempt: Int = 0) {
         if (closed || (attempt == 0 && !acknowledging.add(token))) return
         val ack = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()
         client.acknowledgePurchase(ack) { result ->
@@ -496,19 +600,20 @@ class Billing internal constructor(
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     acknowledging.remove(token)
                 } else {
-                    report("ack", result)
-                    if (attempt < 3) main.postDelayed({ acknowledge(token, attempt + 1) }, 1_000L shl attempt)
+                    report("ack", result, productId)
+                    if (attempt < 3) main.postDelayed({ acknowledge(token, productId, attempt + 1) }, 1_000L shl attempt)
                     else acknowledging.remove(token)
                 }
             }
         }
     }
 
-    private fun report(stage: String, result: BillingResult): Boolean {
+    private fun report(stage: String, result: BillingResult, productId: String = "account"): Boolean {
         val code = result.responseCode
         val store = client.playStoreAvailability
         val unavailable = playUnavailable(code) || store == "missing" || store == "disabled"
-        Telemetry.event("billing_error", "stage" to stage, "code" to code, "play_store" to store)
+        Telemetry.event("billing_error", "stage" to stage, "code" to code, "play_store" to store,
+            "product" to productId)
         if (unavailable) {
             Telemetry.event("billing_play_unavailable", "stage" to stage, "code" to code, "play_store" to store)
         }
@@ -517,6 +622,10 @@ class Billing internal constructor(
             Telemetry.error(BillingFailure(stage, code), "billing_$stage")
         }
         return unavailable
+    }
+
+    private companion object {
+        const val PRICE_LIFETIME_MS = 5 * 60_000L
     }
 
     private class BillingFailure(stage: String, code: Int) : Exception("$stage: code=$code")

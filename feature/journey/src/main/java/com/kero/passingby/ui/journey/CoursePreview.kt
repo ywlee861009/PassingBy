@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,9 +28,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kero.passingby.experience.ExperienceProgram
 import com.kero.passingby.feature.journey.R
@@ -75,7 +74,12 @@ internal class CoursePreview(val program: ExperienceProgram) : AutoCloseable {
 }
 
 @Composable
-internal fun CoursePreviewScreen(preview: CoursePreview, frameTick: () -> Long, priceLabel: String?, onExit: () -> Unit) {
+internal fun CoursePreviewScreen(
+    preview: CoursePreview,
+    frameTick: () -> Long,
+    onExit: () -> Unit,
+    purchase: @Composable () -> Unit,
+) {
     BackHandler(onBack = onExit)
     Box(Modifier.fillMaxSize()) {
         Spacer(Modifier.fillMaxSize().drawBehind {
@@ -92,16 +96,11 @@ internal fun CoursePreviewScreen(preview: CoursePreview, frameTick: () -> Long, 
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .background(Pb.Scrim.copy(alpha = .76f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (priceLabel != null) {
-                BasicText(
-                    priceLabel,
-                    modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = PbType.label.copy(color = Pb.OnScrim),
-                )
-                BasicText(stringResource(R.string.unlock_once), style = PbType.body.copy(color = Pb.OnScrimSoft))
-            }
+            purchase()
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

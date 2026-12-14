@@ -91,7 +91,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
-import com.kero.passingby.billing.CheckoutPriceCheckStatus
 import com.kero.passingby.journey.SessionPhase
 import com.kero.passingby.experience.JourneyMode
 import com.kero.passingby.locale.AppLanguage
@@ -208,10 +207,17 @@ fun JourneyScreen(
         phase == SessionPhase.ARRIVED && !vm.owns(it)
     }
     val previewPurchase = vm.previewPurchaseCourse
+    val bundlePrice = vm.bundlePrice
+    val showBundle = { sheet = SheetKind.BUNDLE }
+    LaunchedEffect(sheet, vm.unlocked) {
+        if (sheet == SheetKind.BUNDLE && vm.bundledCourses.any(vm::owns)) {
+            sheet = if (previewPurchase != null) SheetKind.RECOMMENDATION else SheetKind.NONE
+        }
+    }
     val arrivalPostcard = if (phase == SessionPhase.ARRIVED) vm.course.arrivalPostcard(vm.direction) else null
     val dismissSheet = {
         if (sheet == SheetKind.RECOMMENDATION) vm.dismissPreviewPurchase()
-        sheet = SheetKind.NONE
+        sheet = if (sheet == SheetKind.BUNDLE && previewPurchase != null) SheetKind.RECOMMENDATION else SheetKind.NONE
     }
     LaunchedEffect(phase) {
         if (phase != SessionPhase.ARRIVED) {
@@ -220,7 +226,7 @@ fun JourneyScreen(
         }
     }
     LaunchedEffect(previewPurchase) {
-        if (previewPurchase != null && phase == SessionPhase.ARRIVED) sheet = SheetKind.RECOMMENDATION
+        if (previewPurchase != null && phase == SessionPhase.ARRIVED && sheet != SheetKind.BUNDLE) sheet = SheetKind.RECOMMENDATION
         else if (sheet == SheetKind.RECOMMENDATION) sheet = SheetKind.NONE
     }
     LaunchedEffect(sheet, arrivalPostcard) {
@@ -285,16 +291,29 @@ fun JourneyScreen(
 
     vm.activeCoursePreview?.let { preview ->
         val course = preview.program.course
-        val locked = !vm.owns(course)
         val price = vm.priceOf(course)
-        RecoverOfferPrice(course.productId.takeIf { locked && price == null && purchaseScreenVisible }, vm)
-        val priceLabel = when {
-            !locked -> null
-            vm.checkoutPriceStatus(course) == CheckoutPriceCheckStatus.CHECKING ->
-                stringResource(R.string.purchase_price_checking)
-            else -> price ?: stringResource(R.string.price_pending)
+        val pending = vm.paymentPending(course)
+        val owned = vm.owns(course)
+        ObserveOffer(vm, course.productId.takeIf { !owned && !pending && purchaseScreenVisible }, price, "preview")
+        Box(Modifier.fillMaxSize()) {
+            CoursePreviewScreen(preview, { frameTick }, onExit = { vm.endCoursePreview() }) {
+                if (owned) {
+                    PrimaryButton(stringResource(R.string.course_preview_choose), {
+                        vm.endCoursePreview()
+                        vm.getOff()
+                        vm.selectCourse(course)
+                    }, Modifier.fillMaxWidth())
+                } else {
+                    CoursePurchaseAction(price, vm.checkoutPriceStatus(course), onBuy = {
+                        if (activity != null && vm.activeCoursePreview === preview) {
+                            onPurchaseInteraction()
+                            vm.buy(activity, course, price, "preview")
+                        }
+                    }, pending = pending, onScrim = true)
+                }
+            }
+            notice?.let { Notice(stringResource(it), Modifier.align(Alignment.Center)) }
         }
-        CoursePreviewScreen(preview, { frameTick }, priceLabel, onExit = { vm.endCoursePreview() })
         return
     }
 
@@ -404,13 +423,12 @@ fun JourneyScreen(
             sheet == SheetKind.RECOMMENDATION -> previewPurchase
             phase == SessionPhase.DOCKED && cardVisibility.currentState && sheet == SheetKind.NONE -> vm.course
             else -> null
-        }?.takeIf { !vm.owns(it) && it.productId != null }
-        val offerPrice = paidOffer?.let(vm::priceOf)
-        RecoverOfferPrice(paidOffer?.productId?.takeIf { offerPrice == null }, vm)
-        val offerPriceShown = paidOffer != null && offerPrice != null &&
-            vm.checkoutPriceStatus(paidOffer) != CheckoutPriceCheckStatus.CHECKING
-        LaunchedEffect(paidOffer?.productId, offerPriceShown, vm.telemetryOn) {
-            vm.trackPaidOffer(paidOffer.takeIf { vm.telemetryOn }, offerPriceShown)
+        }?.takeIf { !vm.owns(it) && !vm.paymentPending(it) && it.productId != null }
+        if (sheet == SheetKind.BUNDLE) {
+            ObserveOffer(vm, CourseBundle.ID.takeIf { purchaseScreenVisible && vm.canOfferBundle }, bundlePrice, "bundle")
+        } else {
+            ObserveOffer(vm, paidOffer?.productId, paidOffer?.let(vm::priceOf),
+                if (sheet == SheetKind.RECOMMENDATION) "preview_end" else "ticket")
         }
         if (arrivalReady && onArrivalCardReady != null) {
             LaunchedEffect(onArrivalCardReady) { onArrivalCardReady() }
@@ -435,25 +453,31 @@ fun JourneyScreen(
                 SessionPhase.RESTING -> RestCard(
                     terminus, vm.course.title(res, -vm.direction), vm.minutes, vm.restLeftSec, paper, depart, vm::getOff,
                 )
-                else -> TicketCard(
-                    vm.course, vm.direction, vm.minutes, vm.today, vm.restDone,
-                    owned = vm.owns(vm.course), price = vm.priceOf(vm.course),
-                    priceStatus = vm.checkoutPriceStatus(vm.course),
-                    paper = paper, panel = Color(vm.panel),
-                    onMinutes = vm::selectMinutes, onDepart = depart,
-                    onBuy = {
-                        if (activity != null) {
-                            onPurchaseInteraction()
-                            vm.buy(activity)
-                        }
-                    },
-                    onCourses = { sheet = SheetKind.COURSES },
-                    onSettings = { sheet = SheetKind.SETTINGS },
-                    onJournal = { sheet = SheetKind.JOURNAL },
-                    notificationsEnabled = notificationsEnabled,
-                    onEnableNotifications = enableNotifications,
-                    compactPurchasePreview = compactPurchasePreview,
-                )
+                else -> {
+                    val ticket = vm.course
+                    val ticketPrice = vm.priceOf(ticket)
+                    TicketCard(
+                        ticket, vm.direction, vm.minutes, vm.today, vm.restDone,
+                        owned = vm.owns(ticket), price = ticketPrice,
+                        pending = vm.paymentPending(ticket),
+                        bundlePrice = bundlePrice.takeIf { ticket.productId in CourseBundle.members }, onBundle = showBundle,
+                        priceStatus = vm.checkoutPriceStatus(vm.course),
+                        paper = paper, panel = Color(vm.panel),
+                        onMinutes = vm::selectMinutes, onDepart = depart,
+                        onBuy = {
+                            if (activity != null) {
+                                onPurchaseInteraction()
+                                vm.buy(activity, ticket, ticketPrice, "ticket")
+                            }
+                        },
+                        onCourses = { sheet = SheetKind.COURSES },
+                        onSettings = { sheet = SheetKind.SETTINGS },
+                        onJournal = { sheet = SheetKind.JOURNAL },
+                        notificationsEnabled = notificationsEnabled,
+                        onEnableNotifications = enableNotifications,
+                        compactPurchasePreview = compactPurchasePreview,
+                    )
+                }
             }
         }
 
@@ -616,7 +640,7 @@ fun JourneyScreen(
             hint && form != FormFactor.TABLETOP -> R.string.tap_for_menu
             else -> null
         }
-        if (message != null && sheet != SheetKind.RECOMMENDATION) Notice(stringResource(message), Modifier.align(Alignment.Center))
+        if (message != null && sheet != SheetKind.RECOMMENDATION && sheet != SheetKind.BUNDLE) Notice(stringResource(message), Modifier.align(Alignment.Center))
 
         // ── 개발용 ──
         if (vm.options.developerTools && vm.showHud && vm.hud.isNotEmpty()) {
@@ -656,17 +680,28 @@ fun JourneyScreen(
             key(shown.value) {
             BottomSheet(Color(vm.paper), maxHeight * .88f, onDismiss = dismissSheet) {
                 when (shown.value) {
-                    SheetKind.COURSES -> CourseSheetContent(vm.courses, vm.course, vm::owns, vm::priceOf) {
+                    SheetKind.BUNDLE -> BundleSheetContent(
+                        vm.bundledCourses, bundlePrice, vm.bundlePriceStatus, vm.canOfferBundle, vm.bundlePending,
+                        onBuy = {
+                            if (activity != null) {
+                                onPurchaseInteraction()
+                                vm.buyBundle(activity, bundlePrice)
+                            }
+                        }, onDismiss = dismissSheet)
+                    SheetKind.COURSES -> CourseSheetContent(vm.courses, vm.course, vm::owns, vm::priceOf,
+                        bundlePrice.takeIf { vm.courses.containsAll(vm.bundledCourses) }, showBundle) {
                         vm.selectCourse(it)
                         sheet = SheetKind.NONE
                     }
                     SheetKind.RECOMMENDATION -> previewPurchase?.let { course ->
+                        val price = vm.priceOf(course)
                         CoursePreviewPurchaseSheetContent(
-                            course, vm.owns(course), vm.priceOf(course), vm.checkoutPriceStatus(course),
+                            course, vm.owns(course), price, vm.checkoutPriceStatus(course),
+                            vm.paymentPending(course), bundlePrice, showBundle,
                             onBuy = {
                                 if (activity != null) {
                                     onPurchaseInteraction()
-                                    vm.buy(activity, course)
+                                    vm.buy(activity, course, price, "preview_end")
                                 }
                             },
                             onChoose = {
@@ -725,7 +760,7 @@ fun JourneyScreen(
             }
         }
 
-        if (sheet == SheetKind.RECOMMENDATION && message != null) {
+        if ((sheet == SheetKind.RECOMMENDATION || sheet == SheetKind.BUNDLE) && message != null) {
             Notice(stringResource(message), Modifier.align(Alignment.Center))
         }
         if (cut.value > 0f) {
@@ -775,34 +810,35 @@ private fun rememberFold(activity: Activity?): Fold {
 
 private val NO_FOLD = Fold(null, null)
 
-/** Check the visible offer on entry and when its default connection recovers. */
+/** One network listener per screen. Recover the catalog even when the route picker is open. */
 @Composable
-private fun RecoverOfferPrice(productId: String?, vm: JourneyViewModel) {
+private fun ObserveOffer(vm: JourneyViewModel, productId: String?, price: String?, source: String) {
+    val visibleProduct by rememberUpdatedState(productId)
     val context = LocalContext.current
     val connectivity = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
-    DisposableEffect(connectivity, productId, vm) {
-        if (productId == null) return@DisposableEffect onDispose {}
-        vm.checkOfferPrice(productId)
+    DisposableEffect(connectivity, vm) {
         if (connectivity == null) return@DisposableEffect onDispose {}
-
         var disposed = false
-        var validatedNetwork = connectivity.activeNetwork?.takeIf { network ->
-            connectivity.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-        }
+        var current = connectivity.activeNetwork
+        var validated = current?.let { connectivity.getNetworkCapabilities(it) }
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        vm.onBillingNetworkChanged(current != null, visibleProduct, initial = true)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (disposed) return
-                if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                    if (validatedNetwork == network) return
-                    validatedNetwork = network
-                    vm.checkOfferPrice(productId, networkRecovered = true)
-                } else if (validatedNetwork == network) {
-                    validatedNetwork = null
+                val ready = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (current == null || (ready && (!validated || current != network))) {
+                    vm.onBillingNetworkChanged(true, visibleProduct)
                 }
+                current = network
+                validated = ready
             }
 
             override fun onLost(network: Network) {
-                if (validatedNetwork == network) validatedNetwork = null
+                if (disposed || network != current) return
+                current = null
+                validated = false
+                vm.onBillingNetworkChanged(false, visibleProduct)
             }
         }
         connectivity.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
@@ -810,6 +846,17 @@ private fun RecoverOfferPrice(productId: String?, vm: JourneyViewModel) {
             disposed = true
             connectivity.unregisterNetworkCallback(callback)
         }
+    }
+    LaunchedEffect(productId, source) {
+        if (productId == null) return@LaunchedEffect
+        vm.checkOfferPrice(productId)
+        // Play may recover without the device switching networks. Try once after the normal retry window.
+        delay(16_000)
+        vm.retryOfferPrice(productId)
+    }
+    LaunchedEffect(productId, price, source, vm.telemetryOn) {
+        val shown = price != null && productId != null && vm.prices[productId] == price
+        vm.trackPaidOffer(productId.takeIf { vm.telemetryOn }, shown, source)
     }
 }
 
@@ -831,7 +878,7 @@ private fun rememberSystemPowerSave(): Boolean {
     return on
 }
 
-private enum class SheetKind { NONE, COURSES, RECOMMENDATION, SETTINGS, JOURNAL, LICENSES, MODES, POSTCARD }
+private enum class SheetKind { NONE, COURSES, RECOMMENDATION, BUNDLE, SETTINGS, JOURNAL, LICENSES, MODES, POSTCARD }
 
 /** 스크린리더(터치 탐색)가 켜져 있으면 true. 이때는 주행 중 오버레이를 늘 보여 준다(명세 6장). */
 @Composable

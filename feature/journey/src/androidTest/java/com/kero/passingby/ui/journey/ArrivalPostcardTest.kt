@@ -6,6 +6,8 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
@@ -103,7 +105,14 @@ class ArrivalPostcardTest {
             }
             val exitPreview = host.getString(R.string.course_preview_exit)
             click(awaitVisible(startPreview))
-            awaitVisible(host.getString(R.string.unlock_once))
+            assertEquals(CourseBundle.members, host.journey.bundledCourses.mapNotNull { it.productId }.toSet())
+            awaitCondition("Purchase action during preview") {
+                val vm = host.journey
+                val price = vm.activeCoursePreview?.program?.course?.let(vm::priceOf)
+                (price != null && visible(host.getString(R.string.unlock_course_price, price)) != null) ||
+                    listOf(R.string.purchase_price_check, R.string.purchase_price_retry,
+                        R.string.purchase_price_checking).any { visible(host.getString(it)) != null }
+            }
             click(awaitVisible(exitPreview))
             inst.runOnMainSync {
                 assertNull(host.journey.activeCoursePreview)
@@ -145,6 +154,34 @@ class ArrivalPostcardTest {
             awaitVisible(host.getString(R.string.course_preview_finished))
             click(awaitVisible(host.getString(R.string.close)))
             awaitVisible(startPreview)
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
+
+    @Test fun bundleShowsThePlayPriceAndReplacesTheBuyButtonWhilePaymentIsPending() {
+        host = launchHost(previewArrival = true)
+        try {
+            val price = "₩4,900"
+            val pay = host.getString(R.string.bundle_price, price)
+            val pending = mutableStateOf(false)
+            inst.runOnMainSync {
+                host.setContent {
+                    Column {
+                        BundleSheetContent(
+                            host.journey.bundledCourses, price, null, eligible = !pending.value, pending = pending.value,
+                            onBuy = { pending.value = true }, onDismiss = {},
+                        )
+                    }
+                }
+            }
+            awaitVisible(host.getString(R.string.bundle_name))
+            for (course in host.journey.bundledCourses) {
+                awaitVisible(host.getString(R.string.course_label, course.number, host.getString(course.region)))
+            }
+            click(awaitVisible(pay))
+            awaitVisible(host.getString(R.string.purchase_pending))
+            assertNull(visible(pay))
         } finally {
             inst.runOnMainSync { host.finish() }
         }
