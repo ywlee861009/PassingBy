@@ -55,7 +55,7 @@ class PostcardTestActivity : ComponentActivity() {
             SessionScheduler { _, _ -> {} }).also { it.start() }
         val factory = JourneyViewModel.Factory(application, JourneyOptions(false), store, { session }, registry)
         journey = ViewModelProvider(this, factory)[JourneyViewModel::class.java]
-        journey.seekFraction(1f)
+        if (!intent.getBooleanExtra("firstLaunch", false)) journey.seekFraction(1f)
         journey.setVisible(true)
         setContent { JourneyScreen(journey, purchaseScreenVisible = previewArrival) }
     }
@@ -69,6 +69,99 @@ class PostcardTestActivity : ComponentActivity() {
 class ArrivalPostcardTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private lateinit var host: PostcardTestActivity
+
+    @Test fun firstLaunchAndPickerPlayRealPreviewsWithoutSelectingOrUnlockingTheRoute() {
+        host = launchHost(previewArrival = true, firstLaunch = true)
+        try {
+            val vm = host.journey
+            val first = requireNotNull(vm.firstTripPreview)
+            val exit = host.getString(R.string.course_preview_exit)
+            val finished = host.getString(R.string.course_preview_finished)
+            val close = host.getString(R.string.close)
+            val preview = host.getString(R.string.preview_free, COURSE_PREVIEW_SECONDS)
+            awaitVisible(host.getString(R.string.depart_minutes, vm.minutes))
+            click(awaitVisible(preview))
+            awaitVisible(exit)
+            inst.runOnMainSync {
+                assertEquals(first.id, vm.activeCoursePreview?.program?.course?.id)
+                assertEquals(PreviewEntry.FIRST_TRIP, vm.activeCoursePreview?.entry)
+                vm.onFrame(0, 60f)
+                vm.onFrame(31_000_000_000L, 60f)
+                assertEquals(first, vm.previewPurchaseCourse)
+            }
+            awaitVisible(finished)
+            click(awaitVisible(close))
+            click(awaitVisible(host.getString(R.string.change_course)))
+            awaitVisible(host.getString(R.string.courses_hint))
+            val locked = vm.courses.first(vm::canPreview)
+            val action = host.getString(R.string.course_preview_start, host.getString(locked.region), COURSE_PREVIEW_SECONDS)
+            click(awaitVisible(action))
+            awaitVisible(exit)
+            inst.runOnMainSync {
+                assertEquals(locked.id, vm.activeCoursePreview?.program?.course?.id)
+                assertEquals(PreviewEntry.LIST, vm.activeCoursePreview?.entry)
+            }
+            click(awaitVisible(exit))
+            awaitVisible(host.getString(R.string.courses_hint))
+            click(awaitVisible(host.getString(R.string.course_label, locked.number, host.getString(locked.region))))
+            awaitCondition("Locked ticket selected") { vm.course.id == locked.id && visible(host.getString(R.string.courses_hint)) == null }
+            click(awaitVisible(preview))
+            awaitVisible(exit)
+            inst.runOnMainSync {
+                assertEquals(PreviewEntry.TICKET, vm.activeCoursePreview?.entry)
+                assertEquals(locked.id, vm.activeCoursePreview?.program?.course?.id)
+                assertEquals(SessionPhase.DOCKED, vm.phase)
+                assertEquals(0, vm.lifetime.first)
+                assertTrue(vm.unlocked.isEmpty())
+            }
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
+
+    @Test fun allTenLockedRoutesMoveOfflineAndLeaveTheFreeTicketUntouched() {
+        host = launchHost(previewArrival = true, firstLaunch = true)
+        try {
+            inst.runOnMainSync {
+                val vm = host.journey
+                val store = TripStore(host)
+                val original = vm.course
+                val minutes = vm.minutes
+                val routes = vm.courses.filter(vm::canPreview)
+                assertEquals(CourseBundle.members, routes.mapNotNull { it.productId }.toSet())
+                vm.onBillingNetworkChanged(false, null)
+                for (route in routes) {
+                    vm.startCoursePreview(route, PreviewEntry.LIST)
+                    val sample = requireNotNull(vm.activeCoursePreview)
+                    assertEquals(route.id, sample.program.course.id)
+                    vm.onFrame(0, 60f)
+                    val start = sample.program.scene.distanceU
+                    vm.onFrame(2_000_000_000L, 60f)
+                    assertTrue(route.id, sample.program.scene.distanceU > start)
+                    vm.onFrame(28_000_000_000L, 60f)
+                    assertEquals(route, vm.previewPurchaseCourse)
+                    assertEquals(PreviewEntry.LIST, vm.previewPurchaseEntry)
+                    vm.dismissPreviewPurchase()
+                }
+                assertEquals(original.id, store.courseId)
+                assertEquals(original, vm.course)
+                assertEquals(minutes, vm.minutes)
+                assertEquals(0, store.lifetime().first)
+                assertTrue(store.unlocked.isEmpty())
+                assertNull(store.priceReminder.productId)
+                vm.updatePendingProducts(setOf(CourseBundle.ID))
+                assertNull(vm.firstTripPreview)
+                assertTrue(vm.courses.none(vm::canPreview))
+                vm.updatePendingProducts(emptySet())
+                vm.depart()
+                vm.startCoursePreview(routes.first(), PreviewEntry.LIST)
+                assertNull(vm.activeCoursePreview)
+                assertEquals(SessionPhase.RUNNING, vm.phase)
+            }
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
 
     @Test fun opensAndDismissesTheCanyonPostcardOnlyAtTheCanyonTerminus() {
         host = launchHost()
@@ -98,7 +191,7 @@ class ArrivalPostcardTest {
     @Test fun firstArrivalPreviewPlaysIndependentlyAndOffersTheRouteAfterThirtySeconds() {
         host = launchHost(previewArrival = true)
         try {
-            val previewActions = host.journey.courses.filter { it.purchasePreview != null }.map { course ->
+            val previewActions = host.journey.courses.filter(host.journey::canPreview).map { course ->
                 host.getString(R.string.course_preview_start, host.getString(course.region), COURSE_PREVIEW_SECONDS)
             }
             var startPreview = ""
@@ -290,11 +383,12 @@ class ArrivalPostcardTest {
         }
     }
 
-    private fun launchHost(previewArrival: Boolean = false, restoreTrip: Boolean = false): PostcardTestActivity {
+    private fun launchHost(previewArrival: Boolean = false, restoreTrip: Boolean = false, firstLaunch: Boolean = false): PostcardTestActivity {
         val intent = Intent(inst.context, PostcardTestActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("previewArrival", previewArrival)
             .putExtra("restoreTrip", restoreTrip)
+            .putExtra("firstLaunch", firstLaunch)
         val resumed = ArrayBlockingQueue<PostcardTestActivity>(1)
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
         val listener = ActivityLifecycleCallback { activity, stage ->
@@ -313,7 +407,7 @@ class ArrivalPostcardTest {
     private fun visible(text: String): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
-            if (node.text?.toString() == text && node.isVisibleToUser) return node
+            if (node.isVisibleToUser && (node.text?.toString() == text || node.contentDescription?.toString() == text)) return node
             for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
             return null
         }

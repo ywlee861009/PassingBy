@@ -168,6 +168,8 @@ class JourneyViewModel(
         private set
     internal var previewPurchaseCourse by mutableStateOf<Course?>(null)
         private set
+    internal var previewPurchaseEntry by mutableStateOf<PreviewEntry?>(null)
+        private set
     private var previewPaused = false
     var restoringPurchases by mutableStateOf(false)
         private set
@@ -266,7 +268,10 @@ class JourneyViewModel(
         val dt = (intervalNanos / 1e9).toFloat().coerceAtMost(.05f)
         activeCoursePreview?.let { preview ->
             if (visible && !previewPaused && preview.advance(intervalNanos, dt)) {
-                if (!preview.fromReminder) previewPurchaseCourse = preview.program.course
+                if (preview.entry != PreviewEntry.REMINDER) {
+                    previewPurchaseEntry = preview.entry
+                    previewPurchaseCourse = preview.program.course
+                }
                 endCoursePreview(completed = true)
             }
             return
@@ -565,16 +570,29 @@ class JourneyViewModel(
 
     fun getOff() = session.getOff()
 
+    internal fun canPreview(c: Course) = c.productId != null && !owns(c) && !paymentPending(c)
+
+    /** Keep the original free route selected while trying a different train before the first arrival. */
+    internal val firstTripPreview: Course?
+        get() {
+            if (phase != SessionPhase.DOCKED || lifetime.first != 0 || !course.free) return null
+            return courses.firstOrNull { it.productId == "course_india_pamban" && canPreview(it) }
+                ?: courses.firstOrNull { it.purchasePreview != null && canPreview(it) }
+                ?: courses.firstOrNull(::canPreview)
+        }
+
     internal fun recommendCourseAfterArrival(): Course? {
         if (phase != SessionPhase.ARRIVED) return null
-        val candidate = courses.filter { it.purchasePreview != null && !owns(it) }.randomOrNull() ?: return null
+        val candidate = courses.filter(::canPreview).randomOrNull() ?: return null
         return candidate.takeIf { store.tryRecordCourseRecommendation() }
     }
 
-    internal fun startCoursePreview(candidate: Course) {
-        val fromReminder = activeReminder != null && activeReminder == candidate.productId
-        if (phase != SessionPhase.ARRIVED && !(fromReminder && phase == SessionPhase.DOCKED)) return
-        if (owns(candidate) || paymentPending(candidate) || activeCoursePreview != null) return
+    internal fun startCoursePreview(candidate: Course, entry: PreviewEntry) {
+        if (activeCoursePreview != null || previewPurchaseCourse != null || !canPreview(candidate)) return
+        if (phase != SessionPhase.DOCKED && phase != SessionPhase.ARRIVED) return
+        if (entry == PreviewEntry.REMINDER) {
+            if (activeReminder != candidate.productId) return
+        } else if (activeReminder != null || (entry == PreviewEntry.ARRIVAL) != (phase == SessionPhase.ARRIVED)) return
         val program = registry.create(candidate.id, store).apply {
             selectCourse(candidate.id, 25)
             selectTime(fixedTime ?: TimeOfDay.DAY)
@@ -583,11 +601,16 @@ class JourneyViewModel(
             setWindowFrame(windowFrame)
             setSoundLevel(soundLevel)
         }
-        activeCoursePreview = CoursePreview(program, fromReminder)
+        activeCoursePreview = CoursePreview(program, entry)
         applySound()
-        if (fromReminder) Telemetry.event("billing_reminder_preview", "product" to candidate.productId.orEmpty(),
-            "offer_surface" to REMINDER_SURFACE)
-        else Telemetry.event("course_recommendation_preview", "course" to candidate.id)
+        Telemetry.event("course_preview_start", "course" to candidate.id,
+            "product" to candidate.productId.orEmpty(), "offer_surface" to entry.surface)
+        when (entry) {
+            PreviewEntry.REMINDER -> Telemetry.event("billing_reminder_preview", "product" to candidate.productId.orEmpty(),
+                "offer_surface" to REMINDER_SURFACE)
+            PreviewEntry.ARRIVAL -> Telemetry.event("course_recommendation_preview", "course" to candidate.id)
+            else -> Unit
+        }
     }
 
     internal fun endCoursePreview(completed: Boolean = false) {
@@ -597,12 +620,14 @@ class JourneyViewModel(
         if (!completed) cancelPreviewPriceCheck(preview.program.course)
         applySound()
         Telemetry.event(if (completed) "course_preview_completed" else "course_preview_dismissed",
-            "course" to preview.program.course.id)
+            "course" to preview.program.course.id, "product" to preview.program.course.productId.orEmpty(),
+            "offer_surface" to preview.entry.surface)
     }
 
     internal fun dismissPreviewPurchase() {
         previewPurchaseCourse?.let(::cancelPreviewPriceCheck)
         previewPurchaseCourse = null
+        previewPurchaseEntry = null
     }
 
     private fun cancelPreviewPriceCheck(course: Course) {

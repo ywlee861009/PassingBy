@@ -204,9 +204,10 @@ fun JourneyScreen(
     var sheet by rememberSaveable { mutableStateOf(SheetKind.NONE) }
     var recommendedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     val recommendedCourse = recommendedCourseId?.let(vm::findCourse)?.takeIf {
-        phase == SessionPhase.ARRIVED && !vm.owns(it)
+        phase == SessionPhase.ARRIVED && vm.canPreview(it)
     }
     val previewPurchase = vm.previewPurchaseCourse
+    val previewEndSource = vm.previewPurchaseEntry?.let { "${it.surface}_end" } ?: "preview_end"
     val reminderId = vm.activeReminder
     val bundlePrice = vm.bundlePrice
     val showBundle = { sheet = SheetKind.BUNDLE }
@@ -217,21 +218,24 @@ fun JourneyScreen(
     }
     val arrivalPostcard = if (phase == SessionPhase.ARRIVED) vm.course.arrivalPostcard(vm.direction) else null
     val dismissSheet = {
+        val returnToList = sheet == SheetKind.RECOMMENDATION && vm.previewPurchaseEntry == PreviewEntry.LIST
         if (sheet == SheetKind.REMINDER) vm.dismissReminder()
         if (sheet == SheetKind.RECOMMENDATION) vm.dismissPreviewPurchase()
-        sheet = if (sheet == SheetKind.BUNDLE && previewPurchase != null) SheetKind.RECOMMENDATION else SheetKind.NONE
+        sheet = when {
+            sheet == SheetKind.BUNDLE && previewPurchase != null -> SheetKind.RECOMMENDATION
+            returnToList -> SheetKind.COURSES
+            else -> SheetKind.NONE
+        }
     }
     LaunchedEffect(sheet, reminderId, vm.reminderUnavailable) {
         if (sheet == SheetKind.REMINDER && (reminderId == null || vm.reminderUnavailable)) dismissSheet()
     }
     LaunchedEffect(phase) {
-        if (phase != SessionPhase.ARRIVED) {
-            recommendedCourseId = null
-            vm.dismissPreviewPurchase()
-        }
+        if (phase != SessionPhase.ARRIVED) recommendedCourseId = null
+        if (phase != SessionPhase.ARRIVED && phase != SessionPhase.DOCKED) vm.dismissPreviewPurchase()
     }
     LaunchedEffect(previewPurchase) {
-        if (previewPurchase != null && phase == SessionPhase.ARRIVED && sheet != SheetKind.BUNDLE) sheet = SheetKind.RECOMMENDATION
+        if (previewPurchase != null && sheet != SheetKind.BUNDLE) sheet = SheetKind.RECOMMENDATION
         else if (sheet == SheetKind.RECOMMENDATION) sheet = SheetKind.NONE
     }
     LaunchedEffect(sheet, arrivalPostcard) {
@@ -299,15 +303,17 @@ fun JourneyScreen(
         val price = vm.priceOf(course)
         val pending = vm.paymentPending(course)
         val owned = vm.owns(course)
-        val previewSource = if (preview.fromReminder) "reminder_preview" else "preview"
+        val previewSource = preview.entry.surface
         ObserveOffer(vm, course.productId.takeIf { !owned && !pending && purchaseScreenVisible }, price, previewSource)
         Box(Modifier.fillMaxSize()) {
             CoursePreviewScreen(preview, { frameTick }, onExit = { vm.endCoursePreview() }) {
                 if (owned) {
                     PrimaryButton(stringResource(R.string.course_preview_choose), {
                         vm.endCoursePreview()
+                        if (preview.entry == PreviewEntry.REMINDER) vm.dismissReminder()
                         vm.getOff()
                         vm.selectCourse(course)
+                        sheet = SheetKind.NONE
                     }, Modifier.fillMaxWidth())
                 } else {
                     CoursePurchaseAction(price, vm.checkoutPriceStatus(course), onBuy = {
@@ -446,7 +452,7 @@ fun JourneyScreen(
             ObserveOffer(vm, CourseBundle.ID.takeIf { purchaseScreenVisible && vm.canOfferBundle }, bundlePrice, "bundle")
         } else {
             ObserveOffer(vm, paidOffer?.productId, paidOffer?.let(vm::priceOf),
-                if (sheet == SheetKind.RECOMMENDATION) "preview_end" else "ticket")
+                if (sheet == SheetKind.RECOMMENDATION) previewEndSource else "ticket")
         }
         if (arrivalReady && reminder == null && onArrivalCardReady != null) {
             LaunchedEffect(onArrivalCardReady) { onArrivalCardReady() }
@@ -466,7 +472,7 @@ fun JourneyScreen(
                     onShare = { shareApp(context, "arrival") },
                     onViewPostcard = if (arrivalPostcard != null) ({ sheet = SheetKind.POSTCARD }) else null,
                     previewRegion = recommendedCourse?.let { stringResource(it.region) },
-                    onPreviewCourse = recommendedCourse?.let { course -> { vm.startCoursePreview(course) } },
+                    onPreviewCourse = recommendedCourse?.let { course -> { vm.startCoursePreview(course, PreviewEntry.ARRIVAL) } },
                 )
                 SessionPhase.RESTING -> RestCard(
                     terminus, vm.course.title(res, -vm.direction), vm.minutes, vm.restLeftSec, paper, depart, vm::getOff,
@@ -474,6 +480,17 @@ fun JourneyScreen(
                 else -> {
                     val ticket = vm.course
                     val ticketPrice = vm.priceOf(ticket)
+                    val featured = vm.firstTripPreview
+                    val sample = featured ?: ticket.takeIf(vm::canPreview)
+                    val entry = if (featured != null) PreviewEntry.FIRST_TRIP else PreviewEntry.TICKET
+                    val visibleSample = sample?.takeIf {
+                        purchaseScreenVisible && phase == SessionPhase.DOCKED && sheet == SheetKind.NONE &&
+                            reminder == null && previewPurchase == null
+                    }
+                    LaunchedEffect(visibleSample?.id) {
+                        if (visibleSample != null) Telemetry.event("course_preview_offer", "course" to visibleSample.id,
+                            "product" to visibleSample.productId.orEmpty(), "offer_surface" to entry.surface)
+                    }
                     TicketCard(
                         ticket, vm.direction, vm.minutes, vm.today, vm.restDone,
                         owned = vm.owns(ticket), price = ticketPrice,
@@ -494,6 +511,8 @@ fun JourneyScreen(
                         notificationsEnabled = notificationsEnabled,
                         onEnableNotifications = enableNotifications,
                         compactPurchasePreview = compactPurchasePreview,
+                        sample = sample,
+                        onPreview = { vm.startCoursePreview(it, entry) },
                     )
                 }
             }
@@ -712,7 +731,7 @@ fun JourneyScreen(
                             onBuy = {
                                 if (activity != null) vm.buy(activity, course, price, REMINDER_SURFACE)
                             },
-                            onPreview = { vm.startCoursePreview(course) },
+                            onPreview = { vm.startCoursePreview(course, PreviewEntry.REMINDER) },
                             onDismiss = dismissSheet,
                         )
                     }
@@ -725,7 +744,9 @@ fun JourneyScreen(
                             }
                         }, onDismiss = dismissSheet)
                     SheetKind.COURSES -> CourseSheetContent(vm.courses, vm.course, vm::owns, vm::priceOf,
-                        bundlePrice.takeIf { vm.courses.containsAll(vm.bundledCourses) }, showBundle) {
+                        bundlePrice.takeIf { vm.courses.containsAll(vm.bundledCourses) }, showBundle,
+                        canPreview = vm::canPreview,
+                        onPreview = { vm.startCoursePreview(it, PreviewEntry.LIST) }) {
                         vm.selectCourse(it)
                         sheet = SheetKind.NONE
                     }
@@ -737,14 +758,15 @@ fun JourneyScreen(
                             onBuy = {
                                 if (activity != null) {
                                     onPurchaseInteraction()
-                                    vm.buy(activity, course, price, "preview_end")
+                                    vm.buy(activity, course, price, previewEndSource)
                                 }
                             },
                             onChoose = {
                                 if (vm.owns(course)) {
                                     vm.getOff()
                                     vm.selectCourse(course)
-                                    dismissSheet()
+                                    vm.dismissPreviewPurchase()
+                                    sheet = SheetKind.NONE
                                 }
                             },
                             onDismiss = dismissSheet,

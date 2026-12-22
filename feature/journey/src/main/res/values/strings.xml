@@ -26,7 +26,7 @@
     <string name="bundle_name">10-route collection</string>
     <string name="bundle_price">Unlock 10 routes · %1$s</string>
     <string name="unlock_course_price">Unlock course · %1$s</string>
-    <string name="price_pending">Check price on the ticket</string>
+    <string name="price_pending">Check price</string>
     <string name="price_reminder_waiting">Waiting for connection</string>
     <string name="price_reminder_saved">You’re offline. We’ll show you the price here when you’re back online.</string>
     <string name="price_reminder_title">The price you asked for is ready</string>
@@ -70,7 +70,8 @@
     <string name="purchase_play_unavailable">Google Play billing is unavailable. Check the Play Store and your Google account.</string>
     <string name="purchases_restored">Your purchases have been checked</string>
     <string name="courses">Courses</string>
-    <string name="courses_hint">You can pick a locked course too and preview the view.</string>
+    <string name="courses_hint">Try any locked route for free. Tap the route name to see its ticket.</string>
+    <string name="preview_free">%1$d-second free preview</string>
     <string name="course_preview_start">Try %1$s free for %2$d seconds</string>
     <string name="course_preview_exit">End preview</string>
     <string name="course_preview_remaining">%1$d sec left</string>

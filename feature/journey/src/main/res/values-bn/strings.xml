@@ -25,7 +25,7 @@
     <string name="bundle_name">১০টি ট্রেন রুটের প্যাক</string>
     <string name="bundle_price">১০টি রুট খুলুন · %1$s</string>
     <string name="unlock_course_price">রুট খুলুন · %1$s</string>
-    <string name="price_pending">টিকিটে দাম দেখুন</string>
+    <string name="price_pending">দাম দেখুন</string>
     <string name="price_reminder_waiting">সংযোগের অপেক্ষায়</string>
     <string name="price_reminder_saved">আপনি অফলাইনে আছেন। আবার অনলাইন হলে অ্যাপে দাম দেখাব।</string>
     <string name="price_reminder_title">যে ভ্রমণের দাম জানতে চেয়েছিলেন, তা এখন দেখা যাচ্ছে</string>
@@ -69,7 +69,8 @@
     <string name="purchase_play_unavailable">Google Play-এর মাধ্যমে এখন পেমেন্ট করা যাচ্ছে না। Play স্টোর ও আপনার Google অ্যাকাউন্ট দেখে নিন।</string>
     <string name="purchases_restored">আপনার কেনাকাটার তথ্য যাচাই করা হয়েছে</string>
     <string name="courses">রুট</string>
-    <string name="courses_hint">লক করা রুট বেছেও জানালার বাইরের দৃশ্য আগে থেকে দেখে নিতে পারবেন।</string>
+    <string name="courses_hint">লক করা যেকোনো রুটে বিনামূল্যে ভ্রমণ করে দেখুন। টিকিট দেখতে রুটের নামে ট্যাপ করুন।</string>
+    <string name="preview_free">%1$d সেকেন্ড বিনামূল্যে ভ্রমণ</string>
     <string name="course_preview_start">%1$s · বিনামূল্যে %2$d সেকেন্ড চড়ুন</string>
     <string name="course_preview_exit">প্রিভিউ শেষ করুন</string>
     <string name="course_preview_remaining">আর %1$d সেকেন্ড</string>

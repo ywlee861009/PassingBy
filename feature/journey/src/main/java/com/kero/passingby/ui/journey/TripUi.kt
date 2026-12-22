@@ -93,12 +93,14 @@ fun TicketCard(
     pending: Boolean = false,
     bundlePrice: String? = null,
     onBundle: () -> Unit = {},
+    sample: Course?,
+    onPreview: (Course) -> Unit,
 ) {
     val res = LocalResources.current
     val first = stringResource(course.ordered(direction).first().name)
     val region = stringResource(course.region)
     val preview = if (owned) null else course.purchasePreview
-    Sheet(paper, modifier, scrollable = !owned && (compactPurchasePreview || preview == null)) {
+    Sheet(paper, modifier, scrollable = compactPurchasePreview || preview == null) {
         Column(
             modifier = if (preview == null || compactPurchasePreview) Modifier else {
                 // Keep space for the purchase button when the preview area needs to scroll.
@@ -130,14 +132,51 @@ fun TicketCard(
         if (owned) {
             MinuteSelector(minutes, onMinutes)
             PrimaryButton(stringResource(R.string.depart_minutes, minutes), onDepart, Modifier.fillMaxWidth())
+            if (sample != null) PreviewButton(sample, { onPreview(sample) }, featured = true)
             if (!notificationsEnabled) NotificationPermissionPrompt(onEnableNotifications, compact = true)
-            BasicText(
+            if (sample == null) BasicText(
                 todayLine(today) ?: stringResource(if (notificationsEnabled) R.string.ticket_note else R.string.notifications_desc),
                 style = PbType.body.copy(color = Pb.InkSoft),
             )
         } else {
+            if (sample != null) PreviewButton(sample, { onPreview(sample) })
             CoursePurchaseAction(price, priceStatus, onBuy, pending)
             if (bundlePrice != null) BundleLink(bundlePrice, onBundle)
+        }
+    }
+}
+
+@Composable
+internal fun PreviewButton(course: Course, onClick: () -> Unit, featured: Boolean = false) {
+    val region = stringResource(course.region)
+    val label = stringResource(R.string.preview_free, COURSE_PREVIEW_SECONDS)
+    val description = stringResource(R.string.course_preview_start, region, COURSE_PREVIEW_SECONDS)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Pb.Ink.copy(alpha = .05f))
+            .semantics { contentDescription = description }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        if (featured) course.purchasePreview?.let {
+            Image(painterResource(it.image), null, Modifier.size(76.dp, 44.dp).clip(RoundedCornerShape(9.dp)),
+                contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f, fill = featured)) {
+            if (featured) BasicText(region, style = PbType.kicker.copy(color = Pb.InkSoft))
+            BasicText(label, style = PbType.label.copy(color = Pb.Ink))
+        }
+        Canvas(Modifier.size(26.dp)) {
+            drawCircle(Pb.Ink)
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * .4f, size.height * .29f)
+                lineTo(size.width * .74f, size.height * .5f)
+                lineTo(size.width * .4f, size.height * .71f)
+                close()
+            }, Pb.Paper)
         }
     }
 }

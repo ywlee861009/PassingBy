@@ -53,6 +53,9 @@ release 빌드를 테스트 트랙에 올리고 Play에서 설치해서 시험�
 - [ ] 앱을 지우고 다시 설치한 뒤 구매 복원
 - [ ] 비행기 모드에서 구매·복원을 눌렀을 때 나오는 문구
 - [ ] 잠긴 코스 미리 보기 → 가격 표시 → 구매까지 이어지는지
+- [ ] 첫 실행 시 무료 승차권에서 바로 30초 미리보기를 시작하고, 코스 목록과 잠긴 승차권에서도 3~12번 전부 재생한다. 오프라인에서도 작동하고 종료 후 기존 선택과 시간, 수첩 기록이 유지되는지 확인한다.
+- [ ] 승차권의 `course_preview_offer`, 모든 진입점의 `course_preview_start`, `course_preview_completed`, `course_preview_dismissed`를 확인한다. `offer_surface`는 첫 여행 전 `first_trip_preview`, 목록 `list_preview`, 잠긴 승차권 `ticket_preview`, 도착 `preview`, 재안내 `reminder_preview`로 구분한다. 종료 화면의 구매에는 해당 값에 `_end`를 붙인다. 재안내는 기존 안내로 복귀한다.
+- [ ] 현지 가격 실험 확대 전 국가별 가격 표시, 결제창 진입, 실주문과 사용자당 매출을 비교한다. 미리보기 도입 전후는 앱 버전과 기간을 나눠 본다. 진행 중인 실험의 국가·제품 추가 제한과 동일 조건 재실험 대기 기간은 [Google Play 가격 실험 안내](https://support.google.com/googleplay/android-developer/answer/13343030?hl=ko)를 따른다.
 - [ ] 위 항목 전부와 남은 시간 알림·도착 알림을 R8이 적용된 빌드에서 확인
 - [ ] **앱 프로세스가 종료된 뒤의 여행** — 포그라운드 서비스가 없어서(명세 10.5) 백그라운드에서 프로세스가 자주 종료된다.
   - 달리는 중·멈춘 동안·쉬는 중 각각, 홈으로 나간 뒤 `adb shell am kill com.kero.passingby`(백그라운드 프로세스만 종료)로 끄거나 최근 앱 목록에서 지운다.

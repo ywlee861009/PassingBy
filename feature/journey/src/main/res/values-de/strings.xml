@@ -25,7 +25,7 @@
     <string name="bundle_name">Paket mit 10 Zugstrecken</string>
     <string name="bundle_price">10 Strecken freischalten · %1$s</string>
     <string name="unlock_course_price">Strecke freischalten · %1$s</string>
-    <string name="price_pending">Preis auf dem Ticket prüfen</string>
+    <string name="price_pending">Preis prüfen</string>
     <string name="price_reminder_waiting">Warte auf Verbindung</string>
     <string name="price_reminder_saved">Du bist offline. Sobald du wieder online bist, zeigen wir dir den Preis in der App.</string>
     <string name="price_reminder_title">Der Preis für deine Reise ist jetzt verfügbar</string>
@@ -69,7 +69,8 @@
     <string name="purchase_play_unavailable">Die Abrechnung über Google Play ist nicht verfügbar. Prüfe den Play Store und dein Google-Konto.</string>
     <string name="purchases_restored">Deine Käufe wurden geprüft</string>
     <string name="courses">Strecken</string>
-    <string name="courses_hint">Auch gesperrte Strecken kannst du auswählen und dir in der Vorschau ansehen.</string>
+    <string name="courses_hint">Teste jede gesperrte Strecke kostenlos. Tippe auf den Streckennamen, um das Ticket zu sehen.</string>
+    <string name="preview_free">%1$d Sekunden gratis testen</string>
     <string name="course_preview_start">%1$s · %2$d Sek. kostenlos mitfahren</string>
     <string name="course_preview_exit">Vorschau beenden</string>
     <string name="course_preview_remaining">Noch %1$d Sek.</string>

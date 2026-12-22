@@ -23,7 +23,7 @@
     <string name="bundle_name">鉄道の旅 10コースセット</string>
     <string name="bundle_price">10コースをまとめて開放 · %1$s</string>
     <string name="unlock_course_price">コースを解放 · %1$s</string>
-    <string name="price_pending">チケットで価格を確認</string>
+    <string name="price_pending">価格を確認</string>
     <string name="price_reminder_waiting">接続待ち</string>
     <string name="price_reminder_saved">オフラインです。接続が戻ったらアプリ内で価格をお知らせします。</string>
     <string name="price_reminder_title">気になっていた旅の価格がわかりました</string>
@@ -67,7 +67,8 @@
     <string name="purchase_play_unavailable">Google Playでのお支払いが利用できません。Play ストアとGoogleアカウントをご確認ください。</string>
     <string name="purchases_restored">購入履歴を確認しました</string>
     <string name="courses">コース</string>
-    <string name="courses_hint">未解放のコースも選んで、車窓の風景をプレビューできます。</string>
+    <string name="courses_hint">未解放のコースも無料で試乗できます。コース名をタップするとチケットが表示されます。</string>
+    <string name="preview_free">%1$d秒無料で試乗</string>
     <string name="course_preview_start">%1$s · %2$d秒無料で試乗</string>
     <string name="course_preview_exit">プレビューを終了</string>
     <string name="course_preview_remaining">残り%1$d秒</string>

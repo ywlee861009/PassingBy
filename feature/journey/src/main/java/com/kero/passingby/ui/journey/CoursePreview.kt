@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kero.passingby.experience.ExperienceProgram
@@ -38,8 +39,16 @@ import kotlin.math.ceil
 
 internal const val COURSE_PREVIEW_SECONDS = 30
 
-/** A presentation clock independent of the completed journey and its saved state. */
-internal class CoursePreview(val program: ExperienceProgram, val fromReminder: Boolean = false) : AutoCloseable {
+internal enum class PreviewEntry(val surface: String) {
+    FIRST_TRIP("first_trip_preview"),
+    LIST("list_preview"),
+    TICKET("ticket_preview"),
+    ARRIVAL("preview"),
+    REMINDER("reminder_preview"),
+}
+
+/** A presentation clock independent of the selected journey and its saved state. */
+internal class CoursePreview(val program: ExperienceProgram, val entry: PreviewEntry) : AutoCloseable {
     private val startSeconds = program.previewStartSeconds(COURSE_PREVIEW_SECONDS.toDouble())
     private var elapsed = 0.0
     private var skipInterval = true
@@ -91,6 +100,7 @@ internal fun CoursePreviewScreen(
         })
         Column(
             Modifier.align(Alignment.BottomCenter)
+                .onSizeChanged { preview.program.scene.setViewport(false, it.height.toFloat()) }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(16.dp)
                 .widthIn(max = 420.dp)

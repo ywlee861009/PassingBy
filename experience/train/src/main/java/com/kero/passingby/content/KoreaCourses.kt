@@ -76,6 +76,7 @@ object KoreaCourses {
         ),
         Course.FAST, "course_korea_jeolla", snowy = true, Themes.KOREA_JEOLLA,
         guide = RouteGuides.JEOLLA,
+        previewPosition = 1.61, // 섬진강
         features = listOf(
             // 서울(용산역)을 떠나 바로 한강 철교.
             Feature(Feature.Kind.BRIDGE, 0, .1f, .125f),
@@ -108,6 +109,7 @@ object KoreaCourses {
         ),
         Course.FAST, "course_korea_gangneung", snowy = true, Themes.KOREA_GANGNEUNG,
         guide = RouteGuides.GANGNEUNG,
+        previewPosition = 2.30, // 대관령 풍력발전기
         features = listOf(
             Feature(Feature.Kind.FIELD, 0, .22f, .42f, FieldStyle.PADDY),
             // 팔당부터 양평까지 한강을 따라가고, 북한강 철교를 건넌다.

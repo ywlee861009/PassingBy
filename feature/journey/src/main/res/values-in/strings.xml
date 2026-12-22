@@ -23,7 +23,7 @@
     <string name="bundle_name">Paket 10 rute kereta</string>
     <string name="bundle_price">Buka 10 rute · %1$s</string>
     <string name="unlock_course_price">Buka rute · %1$s</string>
-    <string name="price_pending">Cek harga di tiket</string>
+    <string name="price_pending">Cek harga</string>
     <string name="price_reminder_waiting">Menunggu koneksi</string>
     <string name="price_reminder_saved">Anda sedang offline. Harga akan muncul di aplikasi saat Anda kembali online.</string>
     <string name="price_reminder_title">Harga perjalanan yang Anda cari sudah tersedia</string>
@@ -67,7 +67,8 @@
     <string name="purchase_play_unavailable">Pembayaran Google Play tidak tersedia. Periksa Play Store dan akun Google Anda.</string>
     <string name="purchases_restored">Pembelian Anda sudah diperiksa</string>
     <string name="courses">Rute</string>
-    <string name="courses_hint">Anda juga bisa memilih rute terkunci untuk melihat pratinjau pemandangannya.</string>
+    <string name="courses_hint">Coba rute terkunci mana pun secara gratis. Ketuk nama rute untuk melihat tiketnya.</string>
+    <string name="preview_free">Coba gratis %1$d detik</string>
     <string name="course_preview_start">%1$s · Coba naik gratis %2$d detik</string>
     <string name="course_preview_exit">Akhiri pratinjau</string>
     <string name="course_preview_remaining">Sisa %1$d detik</string>

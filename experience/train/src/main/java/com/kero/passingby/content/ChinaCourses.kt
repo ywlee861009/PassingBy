@@ -28,6 +28,7 @@ object ChinaCourses {
         ),
         Course.FAST, "course_china_north", snowy = true, Themes.CHINA_NORTH,
         guide = RouteGuides.CHINA_NORTH,
+        previewPosition = 1.88, // 난징 양쯔강 대교
         features = listOf(
             Feature(Feature.Kind.FIELD, 0, .2f, .8f, FieldStyle.WHEAT),
             Feature(Feature.Kind.FIELD, 1, .2f, .55f, FieldStyle.WHEAT),
@@ -58,6 +59,7 @@ object ChinaCourses {
         ),
         Course.FAST, "course_china_south", snowy = false, Themes.CHINA_SOUTH,
         guide = RouteGuides.CHINA_SOUTH,
+        previewPosition = 1.16, // 구이린 리강
         features = listOf(
             Feature(Feature.Kind.FIELD, 0, .25f, .45f, FieldStyle.PADDY),
             Feature(Feature.Kind.TUNNEL, 0, .58f, .6f),

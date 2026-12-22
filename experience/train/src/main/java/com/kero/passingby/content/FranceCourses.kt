@@ -37,6 +37,7 @@ object FranceCourses {
         ),
         Course.FAST, "course_france", snowy = false, Themes.FRANCE,
         guide = RouteGuides.FRANCE,
+        previewPosition = 2.35, // 프로방스 라벤더밭
         features = listOf(
             Feature(Feature.Kind.FIELD, 0, .18f, .5f, FieldStyle.WHEAT),
             // 부르고뉴 포도밭.

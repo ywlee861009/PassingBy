@@ -315,6 +315,8 @@ fun CourseSheetContent(
     priceOf: (Course) -> String?,
     bundlePrice: String? = null,
     onBundle: () -> Unit = {},
+    canPreview: (Course) -> Boolean,
+    onPreview: (Course) -> Unit,
     onPick: (Course) -> Unit,
 ) {
     val res = LocalResources.current
@@ -324,39 +326,47 @@ fun CourseSheetContent(
     if (bundlePrice != null) BundleLink(bundlePrice, onBundle)
     for (c in courses) {
         val selected = c == current
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .border(if (selected) 2.dp else 1.dp, if (selected) Pb.Ink else Pb.Line, RoundedCornerShape(14.dp))
-                .selectable(selected, role = Role.RadioButton) { onPick(c) }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .border(if (selected) 2.dp else 1.dp, if (selected) Pb.Ink else Pb.Line, RoundedCornerShape(14.dp)),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                BasicText(courseLabel(c), style = PbType.kicker.copy(color = Pb.InkSoft))
-                BasicText(c.title(res, 1), style = PbType.label.copy(color = Pb.Ink))
-                BasicText(c.stopsLine(res, 1), style = PbType.kicker.copy(color = Pb.InkSoft))
-                c.description?.let { BasicText(stringResource(it), style = PbType.kicker.copy(color = Pb.InkSoft)) }
-                c.distanceLightYears?.let { distance ->
-                    BasicText(stringResource(R.string.system_distance, String.format(Locale.US, if (distance < 10) "%.2f" else "%.1f", distance)), style = PbType.kicker.copy(color = Pb.InkSoft))
+            Row(
+                Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) { onPick(c) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(courseLabel(c), style = PbType.kicker.copy(color = Pb.InkSoft))
+                    BasicText(c.title(res, 1), style = PbType.label.copy(color = Pb.Ink))
+                    BasicText(c.stopsLine(res, 1), style = PbType.kicker.copy(color = Pb.InkSoft))
+                    c.description?.let { BasicText(stringResource(it), style = PbType.kicker.copy(color = Pb.InkSoft)) }
+                    c.distanceLightYears?.let { distance ->
+                        BasicText(stringResource(R.string.system_distance, String.format(Locale.US, if (distance < 10) "%.2f" else "%.1f", distance)), style = PbType.kicker.copy(color = Pb.InkSoft))
+                    }
+                    if (selected) {
+                        c.researchNote?.let { BasicText(stringResource(it), style = PbType.kicker.copy(color = Pb.InkSoft)) }
+                        for (reference in c.references) BasicText(
+                            reference.title + " ↗", style = PbType.kicker.copy(color = Pb.Accent),
+                            modifier = Modifier.clickable { runCatching { uriHandler.openUri(reference.url) } }.padding(vertical = 8.dp),
+                        )
+                    }
                 }
-                if (selected) {
-                    c.researchNote?.let { BasicText(stringResource(it), style = PbType.kicker.copy(color = Pb.InkSoft)) }
-                    for (reference in c.references) BasicText(
-                        reference.title + " ↗", style = PbType.kicker.copy(color = Pb.Accent),
-                        modifier = Modifier.clickable { runCatching { uriHandler.openUri(reference.url) } }.padding(vertical = 8.dp),
-                    )
+                Tag(
+                    when {
+                        c.free -> stringResource(R.string.free)
+                        owns(c) -> stringResource(R.string.unlocked)
+                        else -> priceOf(c)?.let { stringResource(R.string.locked_price, it) }
+                            ?: stringResource(R.string.price_pending)
+                    },
+                    strong = !owns(c),
+                )
+            }
+            if (canPreview(c)) {
+                Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                    PreviewButton(c, { onPreview(c) })
                 }
             }
-            Tag(
-                when {
-                    c.free -> stringResource(R.string.free)
-                    owns(c) -> stringResource(R.string.unlocked)
-                    else -> stringResource(R.string.locked_price, priceOf(c) ?: stringResource(R.string.price_pending))
-                },
-                strong = !owns(c),
-            )
         }
     }
 }
@@ -535,6 +545,7 @@ private fun SectionTitle(text: String) {
 private fun Tag(text: String, strong: Boolean) {
     Box(
         Modifier
+            .widthIn(max = 128.dp)
             .clip(CircleShape)
             .background(if (strong) Pb.Ink else Color.Transparent)
             .border(1.dp, if (strong) Pb.Ink else Pb.Line, CircleShape)
