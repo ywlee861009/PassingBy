@@ -39,7 +39,7 @@ import kotlin.math.ceil
 internal const val COURSE_PREVIEW_SECONDS = 30
 
 /** A presentation clock independent of the completed journey and its saved state. */
-internal class CoursePreview(val program: ExperienceProgram) : AutoCloseable {
+internal class CoursePreview(val program: ExperienceProgram, val fromReminder: Boolean = false) : AutoCloseable {
     private val startSeconds = program.previewStartSeconds(COURSE_PREVIEW_SECONDS.toDouble())
     private var elapsed = 0.0
     private var skipInterval = true

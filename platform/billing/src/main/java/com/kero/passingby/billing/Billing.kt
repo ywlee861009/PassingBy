@@ -18,7 +18,7 @@ import com.android.billingclient.api.UnfetchedProduct
 import com.kero.passingby.telemetry.Telemetry
 
 enum class PurchaseLaunch { LAUNCHED, IN_PROGRESS, CHECKING_PRICE, UNAVAILABLE, PLAY_UNAVAILABLE }
-enum class CheckoutPriceCheckStatus { CHECKING, READY, RETRY_NEEDED, PLAY_UNAVAILABLE, CANCELED }
+enum class CheckoutPriceCheckStatus { CHECKING, READY, RETRY_NEEDED, PLAY_UNAVAILABLE, CANCELED, WAITING_FOR_NETWORK }
 
 /** 일회성 코스 구매. 모든 상태와 화면 콜백은 메인 스레드에서 처리한다. */
 class Billing internal constructor(
@@ -99,6 +99,7 @@ class Billing internal constructor(
 
     fun connect() = refreshPurchases(manual = false)
     val ready: Boolean get() = client.isReady
+    val checkoutInProgress: Boolean get() = checkout != null
     fun restore() = refreshPurchases(manual = true)
     fun onPause() {
         paused = true

@@ -24,6 +24,10 @@
     <string name="bundle_price">10개 코스 한 번에 열기 · %1$s</string>
     <string name="unlock_course_price">코스 열기 · %1$s</string>
     <string name="price_pending">승차권에서 가격 확인</string>
+    <string name="price_reminder_waiting">연결 기다리는 중</string>
+    <string name="price_reminder_saved">지금은 오프라인이에요. 다시 연결되면 앱에서 가격을 알려드릴게요.</string>
+    <string name="price_reminder_title">눈여겨본 여행의 가격을 확인했어요</string>
+    <string name="price_reminder_dismiss">괜찮아요</string>
     <string name="purchase_price_check">가격 확인</string>
     <string name="purchase_price_checking">가격 확인 중…</string>
     <string name="purchase_price_retry">가격 다시 확인</string>

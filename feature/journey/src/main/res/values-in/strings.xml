@@ -24,6 +24,10 @@
     <string name="bundle_price">Buka 10 rute · %1$s</string>
     <string name="unlock_course_price">Buka rute · %1$s</string>
     <string name="price_pending">Cek harga di tiket</string>
+    <string name="price_reminder_waiting">Menunggu koneksi</string>
+    <string name="price_reminder_saved">Anda sedang offline. Harga akan muncul di aplikasi saat Anda kembali online.</string>
+    <string name="price_reminder_title">Harga perjalanan yang Anda cari sudah tersedia</string>
+    <string name="price_reminder_dismiss">Tidak, terima kasih</string>
     <string name="purchase_price_check">Cek harga</string>
     <string name="purchase_price_checking">Mengecek harga…</string>
     <string name="purchase_price_retry">Cek harga lagi</string>

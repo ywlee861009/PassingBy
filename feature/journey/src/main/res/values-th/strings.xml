@@ -24,6 +24,10 @@
     <string name="bundle_price">ปลดล็อก 10 เส้นทาง · %1$s</string>
     <string name="unlock_course_price">ปลดล็อกเส้นทาง · %1$s</string>
     <string name="price_pending">ดูราคาบนตั๋ว</string>
+    <string name="price_reminder_waiting">กำลังรอการเชื่อมต่อ</string>
+    <string name="price_reminder_saved">คุณออฟไลน์อยู่ เราจะแสดงราคาในแอปเมื่อคุณกลับมาออนไลน์</string>
+    <string name="price_reminder_title">ดูราคาทริปที่คุณสนใจได้แล้ว</string>
+    <string name="price_reminder_dismiss">ไม่เป็นไร</string>
     <string name="purchase_price_check">ตรวจสอบราคา</string>
     <string name="purchase_price_checking">กำลังตรวจสอบราคา…</string>
     <string name="purchase_price_retry">ตรวจสอบราคาอีกครั้ง</string>

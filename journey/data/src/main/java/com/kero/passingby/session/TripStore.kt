@@ -70,6 +70,19 @@ class TripStore(private val context: Context) : JourneyStore {
 
     // ── 코스 잠금 ──
 
+    override var priceReminder: PriceReminder
+        get() = PriceReminder(
+            prefs.getString(KEY_PRICE_PRODUCT, null),
+            prefs.getLong(KEY_PRICE_TIME, 0L),
+            prefs.getStringSet(KEY_PRICE_SHOWN, null)?.toSet().orEmpty(),
+        )
+        set(value) {
+            val edit = prefs.edit().putStringSet(KEY_PRICE_SHOWN, value.shownProducts)
+            if (value.productId == null) edit.remove(KEY_PRICE_PRODUCT).remove(KEY_PRICE_TIME)
+            else edit.putString(KEY_PRICE_PRODUCT, value.productId).putLong(KEY_PRICE_TIME, value.requestedAt)
+            edit.apply()
+        }
+
     /** 열린 유료 코스 id. 결제 확인·구매 복원으로 채워진다. */
     override var unlocked: Set<String>
         get() = prefs.getStringSet(KEY_UNLOCKED, emptySet()) ?: emptySet()
@@ -224,6 +237,9 @@ class TripStore(private val context: Context) : JourneyStore {
         const val KEY_ALL_MINUTES = "all_minutes"
         const val KEY_COURSE_RECOMMENDATION_COMPLETIONS = "course_recommendation_completions"
         const val KEY_COURSE_RECOMMENDATION_TIME = "course_recommendation_time"
+        const val KEY_PRICE_PRODUCT = "offline_price_product"
+        const val KEY_PRICE_TIME = "offline_price_requested_at"
+        const val KEY_PRICE_SHOWN = "offline_price_shown"
         const val KEY_UNLOCKED = "unlocked"
         const val KEY_DEV_UNLOCK = "dev_unlock_all"
         const val KEY_LEDGE = "ledge_info"

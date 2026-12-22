@@ -162,8 +162,10 @@ internal fun CoursePurchaseAction(
         BasicText(stringResource(R.string.purchase_pending), style = PbType.body.copy(color = noteColor))
         return
     }
-    val checking = priceStatus == CheckoutPriceCheckStatus.CHECKING
+    val checking = price == null && priceStatus == CheckoutPriceCheckStatus.CHECKING
+    val waiting = price == null && priceStatus == CheckoutPriceCheckStatus.WAITING_FOR_NETWORK
     val buttonLabel = when {
+        waiting -> stringResource(R.string.price_reminder_waiting)
         checking -> stringResource(R.string.purchase_price_checking)
         price != null -> stringResource(priceLabel, price)
         priceStatus == CheckoutPriceCheckStatus.RETRY_NEEDED ||
@@ -171,6 +173,7 @@ internal fun CoursePurchaseAction(
         else -> stringResource(R.string.purchase_price_check)
     }
     val note = if (price != null) R.string.unlock_once else when (priceStatus) {
+        CheckoutPriceCheckStatus.WAITING_FOR_NETWORK -> R.string.price_reminder_saved
         CheckoutPriceCheckStatus.RETRY_NEEDED -> R.string.purchase_price_failed
         CheckoutPriceCheckStatus.PLAY_UNAVAILABLE -> R.string.purchase_play_unavailable
         else -> R.string.unlock_once
@@ -179,7 +182,7 @@ internal fun CoursePurchaseAction(
         buttonLabel,
         onBuy,
         Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        enabled = !checking,
+        enabled = !checking && !waiting,
     )
     BasicText(
         stringResource(note),

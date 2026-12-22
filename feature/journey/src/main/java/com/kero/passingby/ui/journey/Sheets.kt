@@ -261,6 +261,27 @@ internal fun CoursePreviewPurchaseSheetContent(
 }
 
 @Composable
+internal fun PriceReminderSheetContent(
+    course: Course,
+    price: String?,
+    priceStatus: CheckoutPriceCheckStatus?,
+    pending: Boolean,
+    onBuy: () -> Unit,
+    onPreview: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BasicText(stringResource(R.string.price_reminder_title), Modifier.semantics { heading() },
+        style = PbType.title.copy(color = Pb.Ink))
+    BasicText(courseLabel(course), style = PbType.label.copy(color = Pb.Ink))
+    BasicText(course.title(LocalResources.current, 1), style = PbType.body.copy(color = Pb.InkSoft))
+    course.purchasePreview?.let { PurchasePreview(it, compact = true) }
+    CoursePurchaseAction(price, priceStatus, onBuy, pending)
+    QuietButton(stringResource(R.string.course_preview_start, stringResource(course.region), COURSE_PREVIEW_SECONDS),
+        onPreview, Modifier.fillMaxWidth(), color = Pb.Ink)
+    QuietButton(stringResource(R.string.price_reminder_dismiss), onDismiss, Modifier.fillMaxWidth())
+}
+
+@Composable
 internal fun BundleSheetContent(
     courses: List<Course>,
     price: String?,
@@ -269,7 +290,9 @@ internal fun BundleSheetContent(
     pending: Boolean,
     onBuy: () -> Unit,
     onDismiss: () -> Unit,
+    reminder: Boolean = false,
 ) {
+    if (reminder) BasicText(stringResource(R.string.price_reminder_title), style = PbType.body.copy(color = Pb.InkSoft))
     BasicText(stringResource(R.string.bundle_name), Modifier.semantics { heading() },
         style = PbType.title.copy(color = Pb.Ink))
     for (course in courses) {
@@ -280,7 +303,7 @@ internal fun BundleSheetContent(
     } else {
         BasicText(stringResource(R.string.purchase_unavailable), style = PbType.body.copy(color = Pb.InkSoft))
     }
-    QuietButton(stringResource(R.string.close), onDismiss, Modifier.fillMaxWidth())
+    QuietButton(stringResource(if (reminder) R.string.price_reminder_dismiss else R.string.close), onDismiss, Modifier.fillMaxWidth())
 }
 
 /** 코스 고르기. 잠긴 코스도 고를 수 있고, 고르면 정차 화면 창으로 미리 본다. */

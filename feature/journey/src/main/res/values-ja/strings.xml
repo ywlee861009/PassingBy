@@ -24,6 +24,10 @@
     <string name="bundle_price">10コースをまとめて開放 · %1$s</string>
     <string name="unlock_course_price">コースを解放 · %1$s</string>
     <string name="price_pending">チケットで価格を確認</string>
+    <string name="price_reminder_waiting">接続待ち</string>
+    <string name="price_reminder_saved">オフラインです。接続が戻ったらアプリ内で価格をお知らせします。</string>
+    <string name="price_reminder_title">気になっていた旅の価格がわかりました</string>
+    <string name="price_reminder_dismiss">今回は見送る</string>
     <string name="purchase_price_check">価格を確認</string>
     <string name="purchase_price_checking">価格を確認しています…</string>
     <string name="purchase_price_retry">価格を再確認</string>

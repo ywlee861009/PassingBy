@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.kero.passingby.billing.PurchaseSource
 import com.kero.passingby.experience.ExperienceRegistry
 import com.kero.passingby.experience.TrainExperienceProvider
 import com.kero.passingby.experience.train.R as TrainR
@@ -36,7 +37,9 @@ class PostcardTestActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        getSharedPreferences("trip", MODE_PRIVATE).edit().clear().commit()
+        if (!intent.getBooleanExtra("restoreTrip", false)) {
+            getSharedPreferences("trip", MODE_PRIVATE).edit().clear().commit()
+        }
         val previewArrival = intent.getBooleanExtra("previewArrival", false)
         val course = if (previewArrival) "korea" else "usa-grand-canyon"
         val store = TripStore(this).apply {
@@ -159,6 +162,106 @@ class ArrivalPostcardTest {
         }
     }
 
+    @Test fun offlineTapWaitsForOwnershipAndPriceThenOffersOnePreviewWithoutChangingTheJourney() {
+        host = launchHost(previewArrival = true)
+        try {
+            val vm = host.journey
+            val store = TripStore(host)
+            val id = "course_india_darjeeling"
+            val course = requireNotNull(vm.reminderCourse(id))
+            val price = "₹120"
+            val title = host.getString(R.string.price_reminder_title)
+            awaitCondition("Arrival ready") { host.hasWindowFocus() && vm.phase == SessionPhase.ARRIVED }
+            inst.runOnMainSync {
+                vm.getOff()
+                vm.selectCourse(course)
+                vm.onBillingNetworkChanged(false, id)
+                vm.checkOfferPrice(id)
+                assertNull(store.priceReminder.productId)
+            }
+            click(awaitVisible(host.getString(R.string.purchase_price_retry)))
+            awaitVisible(host.getString(R.string.price_reminder_saved))
+            assertEquals(id, TripStore(host).priceReminder.productId)
+            inst.runOnMainSync {
+                vm.selectCourse(requireNotNull(vm.findCourse("korea")))
+                vm.depart()
+                vm.onBillingNetworkChanged(true, null)
+                // Inject Play callback data. The test APK must never place a real order.
+                vm.updatePrices(mapOf(id to price))
+                assertNull(vm.readyReminder)
+                vm.updateOwnership(emptySet(), PurchaseSource.QUERY)
+                assertEquals(id, vm.readyReminder)
+                assertTrue(!vm.presentReminder(id))
+                vm.pause()
+                assertTrue(!vm.presentReminder(id))
+                vm.endTrip()
+            }
+            awaitVisible(title)
+            awaitVisible(host.getString(R.string.unlock_course_price, price))
+            assertNull(store.priceReminder.productId)
+            assertTrue(id in store.priceReminder.shownProducts)
+            click(awaitVisible(host.getString(R.string.course_preview_start, host.getString(course.region), COURSE_PREVIEW_SECONDS)))
+            awaitVisible(host.getString(R.string.course_preview_exit))
+            inst.runOnMainSync {
+                vm.onFrame(0, 60f)
+                vm.onFrame(31_000_000_000L, 60f)
+                assertNull(vm.activeCoursePreview)
+                assertNull(vm.previewPurchaseCourse)
+                assertEquals(SessionPhase.DOCKED, vm.phase)
+                assertEquals("korea", vm.course.id)
+            }
+            click(awaitVisible(host.getString(R.string.price_reminder_dismiss)))
+            awaitCondition("Reminder closed") { visible(title) == null }
+            inst.runOnMainSync {
+                vm.onBillingNetworkChanged(false, null)
+                vm.buy(host, course, null, "ticket")
+                assertNull(store.priceReminder.productId)
+                vm.onBillingNetworkChanged(true, null)
+                assertNull(vm.readyReminder)
+            }
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
+
+    @Test fun restartRecoversTheLastTapAndDropsPendingOrPreviouslyPurchasedRoutes() {
+        host = launchHost(previewArrival = true)
+        val first = "course_france"
+        val last = "course_portugal"
+        try {
+            inst.runOnMainSync {
+                val vm = host.journey
+                vm.onBillingNetworkChanged(false, null)
+                vm.buy(host, requireNotNull(vm.reminderCourse(first)), null, "preview")
+                vm.buy(host, requireNotNull(vm.reminderCourse(last)), null, "preview_end")
+                assertEquals(last, TripStore(host).priceReminder.productId)
+                host.finish()
+            }
+            host = launchHost(previewArrival = true, restoreTrip = true)
+            inst.runOnMainSync {
+                val vm = host.journey
+                vm.onBillingNetworkChanged(true, null)
+                vm.updateOwnership(emptySet(), PurchaseSource.QUERY)
+                assertNull(vm.readyReminder)
+                vm.updatePrices(mapOf(last to "€1.29"))
+                assertEquals(last, vm.readyReminder)
+                vm.updatePendingProducts(setOf(CourseBundle.ID))
+                assertNull(vm.readyReminder)
+                assertNull(TripStore(host).priceReminder.productId)
+                vm.updatePendingProducts(emptySet())
+                vm.onBillingNetworkChanged(false, null)
+                vm.buy(host, requireNotNull(vm.reminderCourse(first)), null, "ticket")
+                vm.onBillingNetworkChanged(true, null)
+                vm.updatePrices(mapOf(first to "€1.29"))
+                vm.updateOwnership(setOf(first), PurchaseSource.QUERY)
+                assertNull(vm.readyReminder)
+                assertNull(TripStore(host).priceReminder.productId)
+            }
+        } finally {
+            inst.runOnMainSync { host.finish() }
+        }
+    }
+
     @Test fun bundleShowsThePlayPriceAndReplacesTheBuyButtonWhilePaymentIsPending() {
         host = launchHost(previewArrival = true)
         try {
@@ -187,10 +290,11 @@ class ArrivalPostcardTest {
         }
     }
 
-    private fun launchHost(previewArrival: Boolean = false): PostcardTestActivity {
+    private fun launchHost(previewArrival: Boolean = false, restoreTrip: Boolean = false): PostcardTestActivity {
         val intent = Intent(inst.context, PostcardTestActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("previewArrival", previewArrival)
+            .putExtra("restoreTrip", restoreTrip)
         val resumed = ArrayBlockingQueue<PostcardTestActivity>(1)
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
         val listener = ActivityLifecycleCallback { activity, stage ->

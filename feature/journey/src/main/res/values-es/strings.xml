@@ -26,6 +26,10 @@
     <string name="bundle_price">Desbloquear 10 rutas · %1$s</string>
     <string name="unlock_course_price">Desbloquear ruta · %1$s</string>
     <string name="price_pending">Consulta el precio en el boleto</string>
+    <string name="price_reminder_waiting">Esperando conexión</string>
+    <string name="price_reminder_saved">No tienes conexión. Cuando vuelvas a conectarte, te mostraremos el precio en la app.</string>
+    <string name="price_reminder_title">Ya puedes ver el precio del viaje que te interesaba</string>
+    <string name="price_reminder_dismiss">No, gracias</string>
     <string name="purchase_price_check">Consultar precio</string>
     <string name="purchase_price_checking">Consultando el precio…</string>
     <string name="purchase_price_retry">Volver a consultar el precio</string>

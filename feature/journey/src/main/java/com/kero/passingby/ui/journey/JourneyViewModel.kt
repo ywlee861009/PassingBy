@@ -29,6 +29,7 @@ import com.kero.passingby.journey.SessionPhase
 import com.kero.passingby.locale.AppLanguage
 import com.kero.passingby.perf.FrameStats
 import com.kero.passingby.session.JourneyStore
+import com.kero.passingby.session.PriceReminder
 import com.kero.passingby.telemetry.Telemetry
 import com.kero.passingby.ui.theme.Pb
 import java.util.Locale
@@ -144,6 +145,10 @@ class JourneyViewModel(
         private set
     private var checkoutPriceCheck by mutableStateOf<Pair<String, CheckoutPriceCheckStatus>?>(null)
     private var purchasesChecked by mutableStateOf(false)
+    private var networkAvailable by mutableStateOf<Boolean?>(null)
+    private var reminder by mutableStateOf(store.priceReminder)
+    internal var activeReminder by mutableStateOf<String?>(null)
+        private set
     private var pending by mutableStateOf(emptySet<String>())
     private val products = registry.courses.mapNotNull { it.productId }.toSet()
     internal val bundledCourses = registry.courses.filter { it.productId in CourseBundle.members }
@@ -154,7 +159,7 @@ class JourneyViewModel(
         }
     internal val bundlePrice get() = prices[CourseBundle.ID]?.takeIf { canOfferBundle }
     internal val bundlePending get() = pending.any { it == CourseBundle.ID || it in CourseBundle.members }
-    internal val bundlePriceStatus get() = checkoutPriceCheck?.takeIf { it.first == CourseBundle.ID }?.second
+    internal val bundlePriceStatus get() = priceStatus(CourseBundle.ID)
     private var visibleOfferProduct: String? = null
     private var visibleOfferSource: String? = null
     private var visibleOfferPriceLogged = false
@@ -170,20 +175,9 @@ class JourneyViewModel(
         app,
         products.toList(),
         optionalProducts = if (products.containsAll(CourseBundle.members)) setOf(CourseBundle.ID) else emptySet(),
-        onPrices = { prices = it },
-        onPendingProducts = { pending = it },
-        onOwned = { ids, source ->
-            if (source == PurchaseSource.QUERY) purchasesChecked = true
-            val grants = CourseBundle.expand(ids)
-            val newCourses = registry.courses.filter { it.productId in grants && it.id !in unlocked }
-            if (newCourses.isNotEmpty()) {
-                for (c in newCourses) Telemetry.event("course_unlock", "course" to c.id,
-                    "product" to if (CourseBundle.ID in ids && c.productId in CourseBundle.members) CourseBundle.ID else c.productId.orEmpty(),
-                    "source" to source.name.lowercase())
-                unlocked = unlocked + newCourses.map { it.id }
-                store.unlocked = unlocked
-            }
-        },
+        onPrices = ::updatePrices,
+        onPendingProducts = ::updatePendingProducts,
+        onOwned = ::updateOwnership,
         onRestore = { status ->
             restoringPurchases = status == RestoreStatus.CHECKING
             when (status) {
@@ -261,6 +255,7 @@ class JourneyViewModel(
         experience.selectMode(mode)
         experience.setBoxes(boxes)
         experience.setWindowFrame(windowFrame)
+        pruneReminder()
         billing.connect()
         experience.setSoundLevel(soundLevel)
         reportSettings()
@@ -271,7 +266,7 @@ class JourneyViewModel(
         val dt = (intervalNanos / 1e9).toFloat().coerceAtMost(.05f)
         activeCoursePreview?.let { preview ->
             if (visible && !previewPaused && preview.advance(intervalNanos, dt)) {
-                previewPurchaseCourse = preview.program.course
+                if (!preview.fromReminder) previewPurchaseCourse = preview.program.course
                 endCoursePreview(completed = true)
             }
             return
@@ -311,18 +306,97 @@ class JourneyViewModel(
 
     fun priceOf(c: Course): String? = c.productId?.let { prices[it] }
 
-    fun checkoutPriceStatus(c: Course): CheckoutPriceCheckStatus? =
-        checkoutPriceCheck?.takeIf { it.first == c.productId }?.second
+    fun checkoutPriceStatus(c: Course): CheckoutPriceCheckStatus? = c.productId?.let(::priceStatus)
+
+    private fun priceStatus(id: String) =
+        if (networkAvailable == false && reminder.productId == id) CheckoutPriceCheckStatus.WAITING_FOR_NETWORK
+        else checkoutPriceCheck?.takeIf { it.first == id }?.second
 
     internal fun checkOfferPrice(productId: String) = billing.checkPrice(productId)
 
     internal fun retryOfferPrice(productId: String) = billing.retryVisiblePrice(productId)
 
     internal fun onBillingNetworkChanged(available: Boolean, productId: String?, initial: Boolean = false) {
-        billing.networkChanged(available, productId, initial)
+        networkAvailable = available
+        if (!available) purchasesChecked = false
+        billing.networkChanged(available, productId ?: reminder.productId, initial)
     }
 
     internal fun paymentPending(c: Course) = c.productId in CourseBundle.expand(pending)
+
+    internal fun updatePrices(values: Map<String, String>) {
+        prices = values
+    }
+
+    internal fun updatePendingProducts(ids: Set<String>) {
+        pending = ids
+        pruneReminder()
+    }
+
+    internal fun updateOwnership(ids: Set<String>, source: PurchaseSource) {
+        if (source == PurchaseSource.QUERY) purchasesChecked = networkAvailable != false
+        val grants = CourseBundle.expand(ids)
+        val newCourses = registry.courses.filter { it.productId in grants && it.id !in unlocked }
+        if (newCourses.isNotEmpty()) {
+            for (c in newCourses) Telemetry.event("course_unlock", "course" to c.id,
+                "product" to if (CourseBundle.ID in ids && c.productId in CourseBundle.members) CourseBundle.ID else c.productId.orEmpty(),
+                "source" to source.name.lowercase())
+            unlocked = unlocked + newCourses.map { it.id }
+            store.unlocked = unlocked
+        }
+        pruneReminder()
+    }
+
+    private fun saveReminder(value: PriceReminder) {
+        if (value == reminder) return
+        store.priceReminder = value
+        reminder = value
+    }
+
+    private fun rememberOfflineTap(id: String, source: String) {
+        if (networkAvailable != false || id in reminder.shownProducts) return
+        val now = System.currentTimeMillis()
+        val first = reminder.productId != id || reminder.expired(now)
+        saveReminder(reminder.request(id, now))
+        if (first) Telemetry.event("billing_reminder_saved", "product" to id, "offer_surface" to source)
+    }
+
+    internal fun reminderCourse(id: String) = registry.courses.firstOrNull { it.productId == id }
+
+    private fun unavailable(id: String): Boolean = if (id == CourseBundle.ID) {
+        bundlePending || bundledCourses.any(::owns) || !products.containsAll(CourseBundle.members)
+    } else reminderCourse(id)?.let { owns(it) || paymentPending(it) } ?: true
+
+    private fun pruneReminder() {
+        val id = reminder.productId ?: return
+        if (reminder.expired(System.currentTimeMillis()) || unavailable(id)) saveReminder(reminder.clear())
+    }
+
+    internal val readyReminder: String?
+        get() = reminder.productId?.takeIf { id ->
+            networkAvailable == true && purchasesChecked && prices[id] != null && !unavailable(id)
+        }
+
+    internal fun presentReminder(id: String): Boolean {
+        pruneReminder()
+        if (readyReminder != id || activeReminder != null || billing.checkoutInProgress ||
+            activeCoursePreview != null || (phase != SessionPhase.DOCKED && phase != SessionPhase.ARRIVED)) return false
+        // A long focus session can outlive a price. Wait for the fresh callback in that case.
+        billing.checkPrice(id)
+        if (prices[id] == null) return false
+        saveReminder(reminder.shown())
+        activeReminder = id
+        Telemetry.event("billing_reminder_view", "product" to id, "offer_surface" to REMINDER_SURFACE)
+        return true
+    }
+
+    internal fun dismissReminder() {
+        val id = activeReminder ?: return
+        if (!unavailable(id)) Telemetry.event("billing_reminder_dismiss", "product" to id, "offer_surface" to REMINDER_SURFACE)
+        activeReminder = null
+    }
+
+    internal val reminderUnavailable get() = activeReminder?.let(::unavailable) == true
 
     /** 실제 구매 승차권을 본 방문마다 노출과 가격 표시를 한 번씩 기록한다. */
     internal fun trackPaidOffer(productId: String?, priceShown: Boolean, source: String) {
@@ -353,9 +427,9 @@ class JourneyViewModel(
         buyProduct(activity, id, c.id, displayedPrice, source)
     }
 
-    internal fun buyBundle(activity: Activity, displayedPrice: String?) {
+    internal fun buyBundle(activity: Activity, displayedPrice: String?, source: String = "bundle") {
         if (!canOfferBundle || bundlePrice != displayedPrice) return
-        buyProduct(activity, CourseBundle.ID, CourseBundle.ID, displayedPrice, "bundle")
+        buyProduct(activity, CourseBundle.ID, CourseBundle.ID, displayedPrice, source)
     }
 
     private fun buyProduct(activity: Activity, id: String, courseId: String, displayedPrice: String?, source: String) {
@@ -365,9 +439,12 @@ class JourneyViewModel(
         if (!hasPrice) {
             Telemetry.event("billing_price_check_tap", "product" to id, "offer_surface" to source)
             billing.checkPrice(id)
+            rememberOfflineTap(id, source)
             return
         }
         val result = billing.purchase(activity, id, source)
+        if (networkAvailable == false && result == PurchaseLaunch.UNAVAILABLE) rememberOfflineTap(id, source)
+        if (result == PurchaseLaunch.LAUNCHED && reminder.productId == id) saveReminder(reminder.clear())
         Telemetry.event(
             "purchase_tap", "course" to courseId, "product" to id, "offer_surface" to source,
             "launched" to (result == PurchaseLaunch.LAUNCHED),
@@ -375,7 +452,7 @@ class JourneyViewModel(
         )
         when (result) {
             PurchaseLaunch.PLAY_UNAVAILABLE -> notify(R.string.purchase_play_unavailable)
-            PurchaseLaunch.UNAVAILABLE -> notify(R.string.purchase_unavailable)
+            PurchaseLaunch.UNAVAILABLE -> if (networkAvailable != false || reminder.productId != id) notify(R.string.purchase_unavailable)
             else -> Unit
         }
     }
@@ -388,6 +465,7 @@ class JourneyViewModel(
 
     /** 앱 밖에서 완료된 대기 구매도 복귀할 때 확인한다. 초기 연결 조회와 겹치면 합쳐진다. */
     fun onResume() {
+        pruneReminder()
         purchasesChecked = false
         billing.onResume()
         previewPaused = false
@@ -494,7 +572,9 @@ class JourneyViewModel(
     }
 
     internal fun startCoursePreview(candidate: Course) {
-        if (phase != SessionPhase.ARRIVED || owns(candidate) || activeCoursePreview != null) return
+        val fromReminder = activeReminder != null && activeReminder == candidate.productId
+        if (phase != SessionPhase.ARRIVED && !(fromReminder && phase == SessionPhase.DOCKED)) return
+        if (owns(candidate) || paymentPending(candidate) || activeCoursePreview != null) return
         val program = registry.create(candidate.id, store).apply {
             selectCourse(candidate.id, 25)
             selectTime(fixedTime ?: TimeOfDay.DAY)
@@ -503,9 +583,11 @@ class JourneyViewModel(
             setWindowFrame(windowFrame)
             setSoundLevel(soundLevel)
         }
-        activeCoursePreview = CoursePreview(program)
+        activeCoursePreview = CoursePreview(program, fromReminder)
         applySound()
-        Telemetry.event("course_recommendation_preview", "course" to candidate.id)
+        if (fromReminder) Telemetry.event("billing_reminder_preview", "product" to candidate.productId.orEmpty(),
+            "offer_surface" to REMINDER_SURFACE)
+        else Telemetry.event("course_recommendation_preview", "course" to candidate.id)
     }
 
     internal fun endCoursePreview(completed: Boolean = false) {

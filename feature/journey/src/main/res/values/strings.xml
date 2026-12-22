@@ -27,6 +27,10 @@
     <string name="bundle_price">Unlock 10 routes · %1$s</string>
     <string name="unlock_course_price">Unlock course · %1$s</string>
     <string name="price_pending">Check price on the ticket</string>
+    <string name="price_reminder_waiting">Waiting for connection</string>
+    <string name="price_reminder_saved">You’re offline. We’ll show you the price here when you’re back online.</string>
+    <string name="price_reminder_title">The price you asked for is ready</string>
+    <string name="price_reminder_dismiss">No thanks</string>
     <string name="purchase_price_check">Check price</string>
     <string name="purchase_price_checking">Checking price…</string>
     <string name="purchase_price_retry">Check price again</string>

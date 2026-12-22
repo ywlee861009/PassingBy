@@ -89,6 +89,8 @@ release 빌드를 테스트 트랙에 올리고 Play에서 설치해서 시험�
    - [ ] 묶음 구매 및 재설치 후 복원으로 10개 코스가 모두 열리는지 확인한다. 개별 코스를 하나라도 보유하거나 결제 대기 중이면 묶음이 숨겨지고, 묶음 결제 대기 중이면 개별 코스의 구매 버튼도 사라져야 한다.
    - [ ] 연결을 끊었다가 복구하면 보고 있던 코스의 가격이 먼저 갱신되는지 확인한다. 가격 확인만으로 결제창이 열리면 안 된다.
    - [ ] 분석에 동의한 테스트 환경에서 GA4의 국가, 상품(`product`), 노출 화면(`offer_surface`)별로 `billing_offer_view` → `billing_price_shown` → `billing_checkout_opened` → 결제 결과를 확인한다. 오류는 `stage`, `code`, `catalog_reason`으로 구분한다.
+   - [ ] 오프라인에서 가격 확인을 직접 누르고 앱을 종료한 뒤 온라인으로 다시 연다. 최근 요청한 상품의 가격을 한 번만 안내하고, 닫은 뒤 재실행해도 안내가 반복되지 않는지 확인한다. 자동 조회, 7일 경과, 보유, 결제 대기 상태는 제외한다.
+   - [ ] GA4에서 `billing_reminder_saved`(원래 화면) → `billing_reminder_view`(재안내) → `billing_reminder_preview`(미리보기) 또는 `billing_reminder_dismiss`(닫기)를 확인한다. `purchase_tap`, `billing_checkout_opened`, `purchase_result`, `billing_checkout_completed` 등은 `offer_surface` 값 `offline_reminder`와 `reminder_preview`로 나누어 본다.
 7. [ ] **라이선스 테스트** — 설정 → 라이선스 테스트에 테스트용 Gmail 계정을 등록한다. 이 계정으로 한 결제는 실제로 청구되지 않는다.
 8. [ ] **앱 콘텐츠**
    - [ ] 개인정보처리방침 URL — 데이터를 수집하지 않는 앱도 필수

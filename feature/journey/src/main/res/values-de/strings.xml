@@ -26,6 +26,10 @@
     <string name="bundle_price">10 Strecken freischalten · %1$s</string>
     <string name="unlock_course_price">Strecke freischalten · %1$s</string>
     <string name="price_pending">Preis auf dem Ticket prüfen</string>
+    <string name="price_reminder_waiting">Warte auf Verbindung</string>
+    <string name="price_reminder_saved">Du bist offline. Sobald du wieder online bist, zeigen wir dir den Preis in der App.</string>
+    <string name="price_reminder_title">Der Preis für deine Reise ist jetzt verfügbar</string>
+    <string name="price_reminder_dismiss">Nein, danke</string>
     <string name="purchase_price_check">Preis prüfen</string>
     <string name="purchase_price_checking">Preis wird geprüft…</string>
     <string name="purchase_price_retry">Preis erneut prüfen</string>

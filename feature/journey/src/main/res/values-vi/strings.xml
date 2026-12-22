@@ -24,6 +24,10 @@
     <string name="bundle_price">Mở khóa 10 tuyến · %1$s</string>
     <string name="unlock_course_price">Mở khóa tuyến · %1$s</string>
     <string name="price_pending">Xem giá trên vé</string>
+    <string name="price_reminder_waiting">Đang chờ kết nối</string>
+    <string name="price_reminder_saved">Bạn đang ngoại tuyến. Khi có mạng trở lại, ứng dụng sẽ hiển thị giá cho bạn.</string>
+    <string name="price_reminder_title">Đã có giá cho hành trình bạn quan tâm</string>
+    <string name="price_reminder_dismiss">Không, cảm ơn</string>
     <string name="purchase_price_check">Kiểm tra giá</string>
     <string name="purchase_price_checking">Đang kiểm tra giá…</string>
     <string name="purchase_price_retry">Kiểm tra lại giá</string>

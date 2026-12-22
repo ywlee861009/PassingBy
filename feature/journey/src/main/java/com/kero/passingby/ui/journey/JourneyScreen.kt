@@ -207,6 +207,7 @@ fun JourneyScreen(
         phase == SessionPhase.ARRIVED && !vm.owns(it)
     }
     val previewPurchase = vm.previewPurchaseCourse
+    val reminderId = vm.activeReminder
     val bundlePrice = vm.bundlePrice
     val showBundle = { sheet = SheetKind.BUNDLE }
     LaunchedEffect(sheet, vm.unlocked) {
@@ -216,8 +217,12 @@ fun JourneyScreen(
     }
     val arrivalPostcard = if (phase == SessionPhase.ARRIVED) vm.course.arrivalPostcard(vm.direction) else null
     val dismissSheet = {
+        if (sheet == SheetKind.REMINDER) vm.dismissReminder()
         if (sheet == SheetKind.RECOMMENDATION) vm.dismissPreviewPurchase()
         sheet = if (sheet == SheetKind.BUNDLE && previewPurchase != null) SheetKind.RECOMMENDATION else SheetKind.NONE
+    }
+    LaunchedEffect(sheet, reminderId, vm.reminderUnavailable) {
+        if (sheet == SheetKind.REMINDER && (reminderId == null || vm.reminderUnavailable)) dismissSheet()
     }
     LaunchedEffect(phase) {
         if (phase != SessionPhase.ARRIVED) {
@@ -294,7 +299,8 @@ fun JourneyScreen(
         val price = vm.priceOf(course)
         val pending = vm.paymentPending(course)
         val owned = vm.owns(course)
-        ObserveOffer(vm, course.productId.takeIf { !owned && !pending && purchaseScreenVisible }, price, "preview")
+        val previewSource = if (preview.fromReminder) "reminder_preview" else "preview"
+        ObserveOffer(vm, course.productId.takeIf { !owned && !pending && purchaseScreenVisible }, price, previewSource)
         Box(Modifier.fillMaxSize()) {
             CoursePreviewScreen(preview, { frameTick }, onExit = { vm.endCoursePreview() }) {
                 if (owned) {
@@ -307,7 +313,7 @@ fun JourneyScreen(
                     CoursePurchaseAction(price, vm.checkoutPriceStatus(course), onBuy = {
                         if (activity != null && vm.activeCoursePreview === preview) {
                             onPurchaseInteraction()
-                            vm.buy(activity, course, price, "preview")
+                            vm.buy(activity, course, price, previewSource)
                         }
                     }, pending = pending, onScrim = true)
                 }
@@ -410,8 +416,18 @@ fun JourneyScreen(
         cardVisibility.targetState = !moving
         val arrivalReady = phase == SessionPhase.ARRIVED && cardVisibility.currentState && cardVisibility.isIdle &&
             sheet == SheetKind.NONE && previewPurchase == null
-        LaunchedEffect(arrivalReady, purchaseScreenVisible) {
-            if (arrivalReady && purchaseScreenVisible && recommendedCourseId == null) {
+        val reminder = vm.readyReminder?.takeIf {
+            purchaseScreenVisible && sheet == SheetKind.NONE && previewPurchase == null &&
+                (arrivalReady || phase == SessionPhase.DOCKED) && notice == null && !confirmEnd && !devPanel
+        }
+        LaunchedEffect(reminder) {
+            if (reminder != null && vm.presentReminder(reminder)) {
+                onPurchaseInteraction()
+                sheet = SheetKind.REMINDER
+            }
+        }
+        LaunchedEffect(arrivalReady, purchaseScreenVisible, reminder) {
+            if (arrivalReady && purchaseScreenVisible && reminder == null && recommendedCourseId == null) {
                 vm.recommendCourseAfterArrival()?.let { course ->
                     recommendedCourseId = course.id
                     Telemetry.event("course_recommendation_view", "course" to course.id)
@@ -424,13 +440,15 @@ fun JourneyScreen(
             phase == SessionPhase.DOCKED && cardVisibility.currentState && sheet == SheetKind.NONE -> vm.course
             else -> null
         }?.takeIf { !vm.owns(it) && !vm.paymentPending(it) && it.productId != null }
-        if (sheet == SheetKind.BUNDLE) {
+        if (sheet == SheetKind.REMINDER) {
+            ObserveOffer(vm, reminderId.takeIf { purchaseScreenVisible }, vm.prices[reminderId], REMINDER_SURFACE)
+        } else if (sheet == SheetKind.BUNDLE) {
             ObserveOffer(vm, CourseBundle.ID.takeIf { purchaseScreenVisible && vm.canOfferBundle }, bundlePrice, "bundle")
         } else {
             ObserveOffer(vm, paidOffer?.productId, paidOffer?.let(vm::priceOf),
                 if (sheet == SheetKind.RECOMMENDATION) "preview_end" else "ticket")
         }
-        if (arrivalReady && onArrivalCardReady != null) {
+        if (arrivalReady && reminder == null && onArrivalCardReady != null) {
             LaunchedEffect(onArrivalCardReady) { onArrivalCardReady() }
         }
         AnimatedVisibility(
@@ -640,7 +658,8 @@ fun JourneyScreen(
             hint && form != FormFactor.TABLETOP -> R.string.tap_for_menu
             else -> null
         }
-        if (message != null && sheet != SheetKind.RECOMMENDATION && sheet != SheetKind.BUNDLE) Notice(stringResource(message), Modifier.align(Alignment.Center))
+        val purchaseSheet = sheet == SheetKind.RECOMMENDATION || sheet == SheetKind.BUNDLE || sheet == SheetKind.REMINDER
+        if (message != null && !purchaseSheet) Notice(stringResource(message), Modifier.align(Alignment.Center))
 
         // ── 개발용 ──
         if (vm.options.developerTools && vm.showHud && vm.hud.isNotEmpty()) {
@@ -680,6 +699,23 @@ fun JourneyScreen(
             key(shown.value) {
             BottomSheet(Color(vm.paper), maxHeight * .88f, onDismiss = dismissSheet) {
                 when (shown.value) {
+                    SheetKind.REMINDER -> if (reminderId == CourseBundle.ID) {
+                        BundleSheetContent(
+                            vm.bundledCourses, bundlePrice, vm.bundlePriceStatus, vm.canOfferBundle, vm.bundlePending,
+                            onBuy = {
+                                if (activity != null) vm.buyBundle(activity, bundlePrice, REMINDER_SURFACE)
+                            }, onDismiss = dismissSheet, reminder = true)
+                    } else reminderId?.let(vm::reminderCourse)?.let { course ->
+                        val price = vm.priceOf(course)
+                        PriceReminderSheetContent(
+                            course, price, vm.checkoutPriceStatus(course), vm.paymentPending(course),
+                            onBuy = {
+                                if (activity != null) vm.buy(activity, course, price, REMINDER_SURFACE)
+                            },
+                            onPreview = { vm.startCoursePreview(course) },
+                            onDismiss = dismissSheet,
+                        )
+                    }
                     SheetKind.BUNDLE -> BundleSheetContent(
                         vm.bundledCourses, bundlePrice, vm.bundlePriceStatus, vm.canOfferBundle, vm.bundlePending,
                         onBuy = {
@@ -760,7 +796,7 @@ fun JourneyScreen(
             }
         }
 
-        if ((sheet == SheetKind.RECOMMENDATION || sheet == SheetKind.BUNDLE) && message != null) {
+        if (purchaseSheet && message != null) {
             Notice(stringResource(message), Modifier.align(Alignment.Center))
         }
         if (cut.value > 0f) {
@@ -878,7 +914,8 @@ private fun rememberSystemPowerSave(): Boolean {
     return on
 }
 
-private enum class SheetKind { NONE, COURSES, RECOMMENDATION, BUNDLE, SETTINGS, JOURNAL, LICENSES, MODES, POSTCARD }
+internal const val REMINDER_SURFACE = "offline_reminder"
+private enum class SheetKind { NONE, COURSES, RECOMMENDATION, BUNDLE, REMINDER, SETTINGS, JOURNAL, LICENSES, MODES, POSTCARD }
 
 /** 스크린리더(터치 탐색)가 켜져 있으면 true. 이때는 주행 중 오버레이를 늘 보여 준다(명세 6장). */
 @Composable

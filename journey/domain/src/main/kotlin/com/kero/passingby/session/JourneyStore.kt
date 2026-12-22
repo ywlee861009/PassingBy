@@ -21,6 +21,7 @@ interface JourneyStore : SessionPersistence {
     var hintShown: Boolean
     val visited: Set<String>
     var unlocked: Set<String>
+    var priceReminder: PriceReminder
     var devUnlockAll: Boolean
     var ledgeInfo: Boolean
     var overlayAlways: Boolean

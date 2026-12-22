@@ -26,6 +26,10 @@
     <string name="bundle_price">10 रूट अनलॉक करें · %1$s</string>
     <string name="unlock_course_price">रूट अनलॉक करें · %1$s</string>
     <string name="price_pending">टिकट पर कीमत देखें</string>
+    <string name="price_reminder_waiting">कनेक्शन का इंतज़ार है</string>
+    <string name="price_reminder_saved">आप ऑफ़लाइन हैं। दोबारा ऑनलाइन होने पर हम ऐप में कीमत दिखाएँगे।</string>
+    <string name="price_reminder_title">आपने जिस सफ़र की कीमत पूछी थी, वह अब उपलब्ध है</string>
+    <string name="price_reminder_dismiss">नहीं, धन्यवाद</string>
     <string name="purchase_price_check">कीमत देखें</string>
     <string name="purchase_price_checking">कीमत देखी जा रही है…</string>
     <string name="purchase_price_retry">फिर से कीमत देखें</string>
